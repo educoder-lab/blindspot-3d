@@ -28,26 +28,19 @@ function bbar(parent,a,b,th,color){
 }
 function V(x,y,z){ return new T.Vector3(x,y,z); }
 
-/* ---------- occlusion (the same boxes that are drawn) ---------- */
-/* The car never moves: the street scrolls by occShift along +z, so street
-   occluders are stored in street coordinates and the ray is shifted back. */
-var OCC=[], OCCW=[], occShift=0, occCarOnly=false;
-function grabOcc(root,list){
-  root.traverse(function(o){
+/* ---------- occlusion (the same boxes that are drawn; only the car blocks the view) ---------- */
+var OCC=[];
+function rebuildOcc(){
+  OCC.length=0;
+  carRoot.updateMatrixWorld(true);
+  carRoot.traverse(function(o){
     if(o.userData&&o.userData.occ&&o.geometry&&o.geometry.parameters){
       var p=o.geometry.parameters;
-      list.push({inv:new T.Matrix4().copy(o.matrixWorld).invert(),hx:p.width/2,hy:p.height/2,hz:p.depth/2});
+      OCC.push({inv:new T.Matrix4().copy(o.matrixWorld).invert(),hx:p.width/2,hy:p.height/2,hz:p.depth/2});
     }
   });
 }
-function rebuildOcc(){
-  OCC.length=0; OCCW.length=0;
-  carRoot.updateMatrixWorld(true); grabOcc(carRoot,OCC);
-  var wz=worldRoot.position.z; worldRoot.position.z=0; worldRoot.updateMatrixWorld(true);
-  grabOcc(worldRoot,OCCW);
-  worldRoot.position.z=wz; worldRoot.updateMatrixWorld(true);
-}
-var _a=new T.Vector3(), _b=new T.Vector3(), _s0=new T.Vector3(), _s1=new T.Vector3();
+var _a=new T.Vector3(), _b=new T.Vector3();
 function boxHit(o,p0,p1){
   _a.copy(p0).applyMatrix4(o.inv); _b.copy(p1).applyMatrix4(o.inv);
   var t0=0,t1=0.985;
@@ -65,11 +58,7 @@ function boxHit(o,p0,p1){
   return true;
 }
 function segBlocked(p0,p1){
-  var i;
-  for(i=0;i<OCC.length;i++) if(boxHit(OCC[i],p0,p1)) return true;
-  if(occCarOnly||!OCCW.length) return false;
-  _s0.copy(p0); _s0.z-=occShift; _s1.copy(p1); _s1.z-=occShift;
-  for(i=0;i<OCCW.length;i++) if(boxHit(OCCW[i],_s0,_s1)) return true;
+  for(var i=0;i<OCC.length;i++) if(boxHit(OCC[i],p0,p1)) return true;
   return false;
 }
 var _l=new T.Vector3();
@@ -84,11 +73,7 @@ function ptVisible(view,P){
   return !segBlocked(view.pos,P);
 }
 
-/* ---------- people ---------- */
-var SHIRT_CSS=['#e63946','#1e88e5','#43a047','#8e24aa','#fb8c00','#00897b','#f06292','#6d4c41','#fdd835','#00bcd4','#37474f','#f5f5f5'];
-var SHIRT_NAME=['赤い','青い','緑の','むらさきの','オレンジの','青みどりの','ピンクの','茶色の','黄色い','水色の','黒い','白い'];
-var SHIRTS=SHIRT_CSS.map(function(c){ return parseInt(c.slice(1),16); });
-var LETTERS='ABCDEFGHIJKL';
+/* ---------- the child used to check (1st grader, 115cm) ---------- */
 function buildStand(shirt,s,hat,pack){
   var g=new T.Group();
   bx(g,0.1,0.05,0.18,-0.08,0.025,0.03,0x222222); bx(g,0.1,0.05,0.18,0.08,0.025,0.03,0x222222);
@@ -104,77 +89,23 @@ function buildStand(shirt,s,hat,pack){
   g.scale.setScalar(s);
   return g;
 }
-function buildCrouch(shirt){
-  var g=new T.Group();
-  bx(g,0.1,0.05,0.18,-0.08,0.025,0.2,0x222222); bx(g,0.1,0.05,0.18,0.08,0.025,0.2,0x222222);
-  bx(g,0.11,0.3,0.11,-0.08,0.2,0.16,0x2c3e72); bx(g,0.11,0.3,0.11,0.08,0.2,0.16,0x2c3e72);
-  bx(g,0.12,0.12,0.36,-0.08,0.36,-0.01,0x2c3e72); bx(g,0.12,0.12,0.36,0.08,0.36,-0.01,0x2c3e72);
-  bx(g,0.32,0.16,0.2,0,0.32,-0.17,0x2c3e72);
-  var tor=bx(g,0.33,0.44,0.19,0,0.55,-0.12,shirt); tor.rotation.x=0.45;
-  var pk=bx(g,0.28,0.32,0.14,0,0.6,-0.3,0x222222); pk.rotation.x=0.45;
-  var a1=bx(g,0.08,0.4,0.08,-0.21,0.4,0.08,shirt); a1.rotation.x=0.85; var a2=bx(g,0.08,0.4,0.08,0.21,0.4,0.08,shirt); a2.rotation.x=0.85;
-  var head=new T.Mesh(new T.SphereGeometry(0.11,16,12),lam(0xf2c9a0)); head.position.set(0,0.68,0.1); g.add(head);
-  var hair=new T.Mesh(new T.SphereGeometry(0.117,16,10,0,Math.PI*2,0,Math.PI*0.55),lam(0x2b2118)); hair.position.set(0,0.685,0.09); g.add(hair);
-  var ball=new T.Mesh(new T.SphereGeometry(0.09,14,10),lam(0xff7a00)); ball.position.set(0,0.09,0.42); g.add(ball);
-  return g;
-}
-function buildBike(shirt){
-  var g=new T.Group(), frame=0x1e88e5;
-  [-0.55,0.55].forEach(function(z){ var w=new T.Mesh(new T.TorusGeometry(0.33,0.03,8,28),lam(0x1a1a1a)); w.rotation.y=Math.PI/2; w.position.set(0,0.34,z); g.add(w); });
-  bbar(g,V(0,0.34,-0.55),V(0,0.32,-0.05),0.035,frame);
-  bbar(g,V(0,0.32,-0.05),V(0,0.86,-0.22),0.035,frame);
-  bbar(g,V(0,0.86,-0.22),V(0,0.82,0.4),0.035,frame);
-  bbar(g,V(0,0.32,-0.05),V(0,0.8,0.4),0.035,frame);
-  bbar(g,V(0,0.34,-0.55),V(0,0.86,-0.22),0.03,frame);
-  bbar(g,V(0,0.82,0.4),V(0,0.34,0.55),0.035,frame);
-  bx(g,0.5,0.03,0.03,0,0.98,0.42,0x222222);
-  bx(g,0.13,0.04,0.22,0,0.9,-0.24,0x222222);
-  [-1,1].forEach(function(s){
-    bbar(g,V(s*0.11,0.86,-0.22),V(s*0.11,0.5,0.0),0.1,0x2c3e72);
-    bbar(g,V(s*0.11,0.5,0.0),V(s*0.11,0.3,-0.02),0.085,0x2c3e72);
-    bbar(g,V(s*0.17,1.15,0.1),V(s*0.22,0.98,0.42),0.07,shirt);
-  });
-  bbar(g,V(0,0.9,-0.2),V(0,1.2,0.1),0.24,shirt);
-  var head=new T.Mesh(new T.SphereGeometry(0.105,16,12),lam(0xf2c9a0)); head.position.set(0,1.33,0.16); g.add(head);
-  var helm=new T.Mesh(new T.SphereGeometry(0.125,16,10,0,Math.PI*2,0,Math.PI*0.6),lam(0xffffff)); helm.position.set(0,1.35,0.15); g.add(helm);
-  return g;
-}
-var PT={
-  g5s:{name:'5年生（立つ）',short:'5年生',head:[0,1.35,0],chest:[0,1.04,0],hit:[0.7,1.55,0.7,0.78],labelY:1.85},
-  g5c:{name:'5年生（しゃがむ）',short:'5年生（しゃがむ）',head:[0,0.70,0.1],chest:[0,0.52,-0.08],hit:[0.8,0.95,1.0,0.47],labelY:1.3},
-  g1:{name:'1年生',short:'1年生',head:[0,1.05,0],chest:[0,0.83,0],hit:[0.6,1.25,0.6,0.62],labelY:1.6},
-  bike:{name:'自転車の子',short:'自転車の子',head:[0,1.33,0.16],chest:[0,1.08,0.0],hit:[0.7,1.6,2.0,0.8],labelY:2.0}
-};
-function buildModel(type,shirt){
-  if(type==='g5s') return buildStand(shirt,1,false,0x222222);
-  if(type==='g1') return buildStand(shirt,1.15/1.45,true,0xc62828);
-  if(type==='g5c') return buildCrouch(shirt);
-  return buildBike(shirt);
-}
-function inkOn(css){ var v=parseInt(css.slice(1),16); return ((v>>16)*0.3+((v>>8)&255)*0.59+(v&255)*0.11)>170?'#222':'#fff'; }
-function labelTexture(letter,color,mark){
-  var c=document.createElement('canvas'); c.width=c.height=96; var x=c.getContext('2d');
-  x.beginPath(); x.arc(48,48,38,0,7); x.fillStyle=color; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
-  x.fillStyle=inkOn(color); x.font='bold 46px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(letter,48,52);
-  if(mark){ x.beginPath(); x.arc(74,22,20,0,7); x.fillStyle=mark==='ok'?'#2e9e4d':'#d3302f'; x.fill(); x.lineWidth=4; x.strokeStyle='#fff'; x.stroke();
-    x.fillStyle='#fff'; x.font='bold 26px sans-serif'; x.fillText(mark==='ok'?'○':'×',74,24); }
-  var t=new T.CanvasTexture(c); t.colorSpace=T.SRGBColorSpace; return t;
-}
+var PT={g1:{name:'1年生',head:[0,1.05,0],chest:[0,0.83,0]}};
+function buildChild(){ return buildStand(0xff6d2e,1.15/1.45,true,0xc62828); }
 
 /* ---------- cars ---------- */
 var CARS={
  kei:{name:'軽自動車（けいじどうしゃ）',emoji:'🚗',note:'小さくて 死角もせまめ',
    L:3.4,W:1.48,H:1.65,color:0xf4c542,roof:0xf4c542,hoodH:0.80,zc:-1.2,zr:-0.80,belt:0.95,rearBelt:0.93,rearStart:1.05,
    eye:[0.32,1.17,0.0],room:[0,1.34,-0.40],mirY:1.0,mirZ:-0.62,mirOut:0.12,wr:0.28,wb:2.3,
-   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.08,sideAspect:1.36,mirW:'12%'},
+   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.08,sideAspect:1.36,mirW:'23%'},
  van:{name:'ミニバン／SUV',emoji:'🚐',note:'高くて ボンネット前・後ろが見えにくい',
    L:4.7,W:1.8,H:1.95,color:0xe9edf2,roof:0xe9edf2,hoodH:1.0,zc:-1.75,zr:-1.12,belt:1.08,rearBelt:1.07,rearStart:1.6,
    eye:[0.40,1.30,0.05],room:[0,1.47,-0.28],mirY:1.12,mirZ:-0.95,mirOut:0.13,wr:0.34,wb:2.8,
-   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.12,sideAspect:1.36,mirW:'12%'},
+   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.12,sideAspect:1.36,mirW:'23%'},
  truck:{name:'トラック',emoji:'🚚',note:'運転席が高くて 死角が とても大きい',
    L:7.0,W:2.3,H:3.1,color:0xf0f0f0,roof:0xf0f0f0,hoodH:1.55,zc:-3.5,zr:-3.4,belt:1.75,rearBelt:1.0,rearStart:3.5,
    eye:[0.5,2.05,-2.75],room:[0,2.3,-3.05],mirY:2.0,mirZ:-3.1,mirOut:0.2,wr:0.5,wb:4.2,
-   side:{hf:20,vf:30,yaw:9,pitch:-12},rm:{hf:40,vf:11,pitch:-3},pillar:0.1,sideAspect:0.7,mirW:'7.5%'}
+   side:{hf:20,vf:30,yaw:9,pitch:-12},rm:{hf:40,vf:11,pitch:-3},pillar:0.1,sideAspect:0.7,mirW:'14%'}
 };
 var carRoot=new T.Group(); scene.add(carRoot);
 var car=null;
