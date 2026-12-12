@@ -89,7 +89,18 @@ function buildStand(shirt,s,hat,pack){
   g.scale.setScalar(s);
   return g;
 }
-var PT={g1:{name:'1年生',head:[0,1.05,0],chest:[0,0.83,0]}};
+var PT={g1:{
+  name:'1年生',
+  head:[0,1.05,0],
+  chest:[0,0.83,0],
+  bodyPts:[
+    [0,1.05,0],[0,0.83,0],
+    [-0.21,0.94,0],[0.21,0.94,0],
+    [0,0.55,0],
+    [-0.08,0.05,0.12],[0.08,0.05,0.12],
+    [0,0.92,-0.18]
+  ]
+}};
 function buildChild(){ return buildStand(0xff6d2e,1.15/1.45,true,0xc62828); }
 
 /* ---------- cars ---------- */

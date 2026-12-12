@@ -77,6 +77,10 @@ var TILE_DRAW={
   miss:function(x){
     x.strokeStyle='#ef6c00'; x.lineWidth=8; x.setLineDash([14,9]); x.strokeRect(6,6,116,116); x.setLineDash([]);
     cross(x,22,'#ef6c00',10);
+  },
+  near:function(x){
+    x.fillStyle='rgba(255,193,7,0.35)'; x.fillRect(0,0,128,128); x.strokeStyle='#f9a825'; x.lineWidth=8; x.strokeRect(6,6,116,116);
+    x.fillStyle='#f57f17'; x.font='bold 48px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('△',64,68);
   }
 };
 var TILE_MAT={};
@@ -102,20 +106,21 @@ var topPane=$('#topPane'), fvBox=$('#fv');
 function shortName(k){ return CARS[k].name.split('（')[0]; }
 function nextCar(){ for(var i=0;i<CAR_ORDER.length;i++) if(!S.results[CAR_ORDER[i]]) return CAR_ORDER[i]; return null; }
 function pct(s){ return Math.round(s.ok/s.n*100); }
+function tierLabel(t){ return TIER[t]||t; }
+function gradeMark(g){ return g==='exact'?'○':(g==='near'?'△':(g==='danger'?'✕':'◯')); }
 function carSheet(){
   var h='<div class="sheetCard"><h2>① 車をえらぼう</h2><div class="cars">';
   CAR_ORDER.forEach(function(k){
     var c=CARS[k], r=S.results[k];
     h+='<button class="carbtn'+(k===S.carKey?' on':'')+'" data-act="car" data-k="'+k+'"><b>'+c.emoji+'</b>'+shortName(k)
-      +'<small>'+(r?'✓ '+r.n+'枚中 '+r.ok+'枚 正解':'まだ')+'</small></button>';
+      +'<small>'+(r?'✓ '+r.ok+'/'+r.n+' ぴったり':'まだ')+'</small></button>';
   });
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p>';
   h+='<div class="how"><h3>あそびかた</h3><ol>'
-    +'<li>🧒 オレンジの 1年生（115cm）を <b>ドラッグ</b>して、車のまわりの タイルに 立たせよう。</li>'
-    +'<li>🪑 <b>運転席の画面</b>と <b>3つのミラー</b>に その子が うつるか、たしかめよう。</li>'
-    +'<li>🟦 運転席から <b>見える</b>と思う タイルを <b>タップ</b>して えらぼう（なぞると まとめて えらべるよ）。</li>'
-    +'<li>✅ <b>答え合わせ！</b> 合っていた タイルには ○ がつくよ。</li></ol>'
-    +'<p class="hint">頭<b>または</b>胸の どちらかが、フロントガラスか ミラーに うつったら「見える」だよ。</p></div>';
+    +'<li>🧒 <b>6か所</b>に 順番に 子を 立てる（ドラッグしても OK）。</li>'
+    +'<li>🪑 <b>運転席</b>と <b>3つのミラー</b>で、どう見えるか たしかめる。</li>'
+    +'<li>「<b>よく見える</b>」「<b>体の一部だけ見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
+    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。あとで 死角マップも 見られるよ。</li></ol></div>';
   h+='<button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で はじめる！</button></div>';
   return h;
 }
@@ -127,7 +132,7 @@ function summarySheet(){
     var r=S.results[k];
     h+='<tr><td class="cn">'+CARS[k].emoji+' '+shortName(k)+'</td>';
     if(!r){ h+='<td colspan="2" class="hint">まだ やっていないよ</td></tr>'; return; }
-    h+='<td><div class="hbar"><i class="okb" style="width:'+pct(r)+'%"></i></div><small>'+r.n+'枚中 '+r.ok+'枚（'+pct(r)+'%）'+(r.danger?' ／ <b class="warn">あぶない まちがい '+r.danger+'枚</b>':'')+'</small></td>';
+    h+='<td><div class="hbar"><i class="okb" style="width:'+pct(r)+'%"></i></div><small>'+r.n+'か所中 '+r.ok+'か所 ぴったり（'+pct(r)+'%）'+(r.danger?' ／ <b class="warn">あぶない '+r.danger+'</b>':'')+(r.near?' ／ △近い '+r.near:'')+'</small></td>';
     h+='<td><div class="hbar"><i class="blb" style="width:'+Math.round(r.area/maxA*100)+'%"></i></div><small>'+r.blind+'枚（約'+Math.round(r.area)+'m²）</small></td></tr>';
   });
   h+='</table><div class="how"><h3>✨ おぼえておこう</h3><ul class="sum">'
@@ -142,24 +147,35 @@ function resultHTML(){
   var r=S.results[S.carKey];
   var h='<button class="rclose" data-act="hideResult">運転席を見る ▼</button>';
   h+='<p class="qtitle">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'の けっか</p>';
-  h+='<p class="big">'+r.n+'枚中 <b>'+r.ok+'枚</b> 正解！'+(r.ok===r.n?' 🎉 かんぺき！':'')+'</p>';
-  if(r.danger) h+='<p class="rline danger"><span class="k kd">✕</span><span>見えないのに「見える」と えらんだ：<b>'+r.danger+'枚</b><br><small>そこに 人がいても、運転手からは 見えない！ いちばん あぶない まちがいだよ。</small></span></p>';
-  else h+='<p class="rline good"><span class="k ko">○</span><span>見えない所を「見える」と まちがえなかったね。すばらしい！</span></p>';
-  if(r.miss) h+='<p class="rline"><span class="k km">✕</span><span>見えるのに えらばなかった：<b>'+r.miss+'枚</b></span></p>';
-  h+='<p class="rline"><span class="k kb"></span><span>この車で 運転席から 見えない タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
+  h+='<p class="big">'+r.n+'か所中 <b>'+r.ok+'か所</b> ぴったり！'+(r.ok===r.n?' 🎉 かんぺき！':'')+'</p>';
+  if(r.danger) h+='<p class="rline danger"><span class="k kd">✕</span><span>見えないのに「見える」と 思った 所：<b>'+r.danger+'か所</b><br><small>いちばん あぶない まちがいだよ。</small></span></p>';
+  else h+='<p class="rline good"><span class="k ko">○</span><span>見えない所を「見える」と まちがえなかったね。</span></p>';
+  if(r.near) h+='<p class="rline"><span class="k kn">△</span><span>ちかい！（よく見える ⇔ 体の一部だけ）：<b>'+r.near+'か所</b></span></p>';
+  if(r.miss) h+='<p class="rline"><span class="k km">◯</span><span>見えていたのに「見えない」と えらんだ：<b>'+r.miss+'か所</b></span></p>';
+  h+='<p class="rline"><span class="k kb"></span><span>この車で 死角の タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
+  h+='<ul class="chklist">';
+  r.rows.forEach(function(row){
+    h+='<li class="'+row.grade+'"><b>'+gradeMark(row.grade)+'</b> '+row.label+' — あなた：'+tierLabel(row.user)+' ／ 正解：'+tierLabel(row.truth)+'</li>';
+  });
+  h+='</ul>';
   h+='<div class="legend"><span><i style="background:rgba(33,150,243,.75)"></i>フロントガラス</span><span><i style="background:rgba(76,175,80,.75)"></i>サイドミラー</span><span><i style="background:rgba(255,214,10,.85)"></i>ルームミラー</span><span><i style="background:rgba(244,67,54,.8)"></i>見えない（死角）</span></div>';
-  h+='<p class="hint">✕ の タイルに 人を 動かして、運転席から どう見えるか たしかめてみよう。</p>';
+  h+='<p class="hint">△や ✕ の 所に 人を 動かして、もう一度 運転席から たしかめてみよう。</p>';
   return h;
 }
 function barHTML(){
-  if(S.phase==='pick'){
-    return '<div class="msg">🧒 人を <b>ドラッグ</b>して、運転席から 見えるか たしかめよう。<b>見える</b>タイルを タップ！</div>'
-      +'<span class="cnt">えらんだ <b id="selN">'+selCount()+'</b>枚</span>'
-      +'<button data-act="toCar">🚗 車</button><button data-act="clear">ぜんぶ戻す</button><button class="go" data-act="answer">答え合わせ！</button>';
+  if(S.phase==='check'){
+    var ch=currentCheck(), n=S.checks.length, i=S.checkI+1;
+    var msg=ch?('<b>'+n+'か所中 '+i+'か所目</b>　'+ch.label+'<br>ここは 運転席から 見えるでしょうか？'):'';
+    return '<div class="msg">'+msg+'</div>'
+      +'<div class="choices">'
+      +'<button type="button" class="choice c-clear" data-tier="clear">よく見える</button>'
+      +'<button type="button" class="choice c-part" data-tier="partial">体の一部だけ見える</button>'
+      +'<button type="button" class="choice c-blind" data-tier="blind">見えない</button>'
+      +'</div><button data-act="toCar">🚗 車</button>';
   }
   if(S.phase==='reveal'){
     var r=S.results[S.carKey], last=!nextCar();
-    return '<div class="msg"><b>'+r.n+'枚中 '+r.ok+'枚 正解</b>'+(r.danger?'　<span class="warn">あぶない まちがい '+r.danger+'枚</span>':'')+'</div>'
+    return '<div class="msg"><b>'+r.n+'か所中 '+r.ok+'か所 ぴったり</b>'+(r.danger?'　<span class="warn">あぶない '+r.danger+'</span>':'')+'</div>'
       +(S.showResult?'':'<button data-act="showResult">📋 けっか</button>')
       +'<button data-act="retry">✏️ えらびなおす</button>'
       +'<button class="go" data-act="next">'+(last?'まとめを見る ▶':'つぎの車へ ▶')+'</button>';
@@ -168,13 +184,12 @@ function barHTML(){
 }
 var uiKey='';
 function renderUI(){
-  var key=S.phase+':'+S.carKey+':'+S.showResult+':'+JSON.stringify(S.results);
+  var key=S.phase+':'+S.carKey+':'+S.checkI+':'+S.showResult+':'+JSON.stringify(S.results)+':'+S.answers.join(',');
   if(key===uiKey) return; uiKey=key;
   bar.innerHTML=barHTML();
   sheet.innerHTML=S.phase==='car'?carSheet():S.phase==='summary'?summarySheet():'';
   resultBox.innerHTML=S.phase==='reveal'&&S.showResult?resultHTML():'';
 }
-function updateCount(){ var n=$('#selN'); if(n) n.textContent=selCount(); }
 function syncVisuals(){
   app.className='ph-'+S.phase+(S.phase==='reveal'&&S.showResult?' show-result':'');
   $$('#steps li').forEach(function(li){ li.classList.toggle('on',li.getAttribute('data-ph')===S.phase); });

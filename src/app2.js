@@ -23,7 +23,8 @@ function buildLot(){
 buildLot();
 
 /* ---------- state ---------- */
-var S={phase:'car',carKey:'kei',results:{},showResult:true,dirty:true,redraw:true};
+var S={phase:'car',carKey:'kei',results:{},showResult:true,checkI:0,answers:[],checks:[],dirty:true,redraw:true};
+var TIER={clear:'よく見える',partial:'体の一部だけ見える',blind:'見えない'};
 var CAR_ORDER=['kei','van','truck'];
 var topOnly=new T.Group(); scene.add(topOnly);
 
@@ -34,15 +35,61 @@ var tileGeo=new T.PlaneGeometry(TILE-0.06,TILE-0.06);
 var G=null;
 var _hp=new T.Vector3(), _cp=new T.Vector3();
 function seenBy(view){ return ptVisible(view,_hp)||ptVisible(view,_cp); }
-/* Which view shows a 1st grader standing at (x,z): 'front' | 'side' | 'room' | '' (blind). */
+function visibilityTier(x,z){
+  var def=PT.g1, V_=car.views, clear=false, any=false, i, k, v;
+  for(k in V_){
+    v=V_[k]; if(!v||v.disabled) continue;
+    var headOk=false, chestOk=false;
+    for(i=0;i<def.bodyPts.length;i++){
+      var p=def.bodyPts[i];
+      _hp.set(x+p[0],p[1],z+p[2]);
+      if(ptVisible(v,_hp)) any=true;
+    }
+    _hp.set(x+def.head[0],def.head[1],z+def.head[2]); headOk=ptVisible(v,_hp);
+    _hp.set(x+def.chest[0],def.chest[1],z+def.chest[2]); chestOk=ptVisible(v,_hp);
+    if(headOk&&chestOk) clear=true;
+  }
+  if(clear) return 'clear';
+  if(any) return 'partial';
+  return 'blind';
+}
+/* Map channel colour: head/chest OR (legacy) */
 function viewAt(x,z){
+  var tier=visibilityTier(x,z);
+  if(tier==='blind') return '';
   var def=PT.g1, V_=car.views;
   _hp.set(x+def.head[0],def.head[1],z+def.head[2]); _cp.set(x+def.chest[0],def.chest[1],z+def.chest[2]);
   if(seenBy(V_.front)) return 'front';
   if(seenBy(V_.left)||seenBy(V_.right)) return 'side';
   if(seenBy(V_.room)) return 'room';
-  return '';
+  return 'side';
 }
+var CHECK_RC={
+  kei:[
+    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
+    {r:6,c:0,label:'左のすぐよこ'},
+    {r:2,c:0,label:'左のななめ前'},
+    {r:9,c:2,label:'すぐ後ろ'},
+    {r:4,c:0,label:'車の左すぐ（近いところ）'},
+    {r:8,c:4,label:'右のうしろ寄り'}
+  ],
+  van:[
+    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
+    {r:6,c:0,label:'左のすぐよこ'},
+    {r:2,c:0,label:'左のななめ前'},
+    {r:9,c:2,label:'すぐ後ろ'},
+    {r:4,c:0,label:'車の左すぐ（近いところ）'},
+    {r:8,c:4,label:'右のうしろ寄り'}
+  ],
+  truck:[
+    {r:0,c:3,label:'すぐ前（ボンネットの前）'},
+    {r:6,c:0,label:'左のすぐよこ'},
+    {r:2,c:0,label:'左のななめ前'},
+    {r:10,c:3,label:'すぐ後ろ'},
+    {r:4,c:0,label:'車の左すぐ（近いところ）'},
+    {r:9,c:6,label:'右のうしろ寄り'}
+  ]
+};
 function buildTiles(){
   while(tileRoot.children.length) tileRoot.remove(tileRoot.children[0]);
   var P=car.P, fp=car.fp;
@@ -51,9 +98,8 @@ function buildTiles(){
   var tiles=[];
   for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
     var x=x0+(c+0.5)*TILE, z=z0+(r+0.5)*TILE;
-    var t={i:tiles.length,r:r,c:c,x:x,z:z,under:x>fp.x0&&x<fp.x1&&z>fp.z0&&z<fp.z1,via:'',vis:false,sel:false,mesh:null};
+    var t={i:tiles.length,r:r,c:c,x:x,z:z,under:x>fp.x0&&x<fp.x1&&z>fp.z0&&z<fp.z1,mesh:null};
     if(!t.under){
-      t.via=viewAt(x,z); t.vis=!!t.via;
       t.mesh=new T.Mesh(tileGeo,TILE_MAT.none); t.mesh.rotation.x=-Math.PI/2; t.mesh.position.set(x,0.02,z); t.mesh.renderOrder=6;
       tileRoot.add(t.mesh);
     }
@@ -71,22 +117,48 @@ function nearestTile(x,z){
   G.tiles.forEach(function(t){ if(t.under) return; var d=(t.x-x)*(t.x-x)+(t.z-z)*(t.z-z); if(d<bd){ bd=d; best=t; } });
   return best;
 }
-function tileKind(t){
-  if(S.phase==='reveal') return t.sel===t.vis?'ok':(t.sel?'danger':'miss');
-  return t.sel?'sel':'none';
-}
-function paintTiles(){ G.tiles.forEach(function(t){ if(t.mesh) t.mesh.material=TILE_MAT[tileKind(t)]; }); S.redraw=true; }
-function setSel(t,v){ if(!t||t.under||t.sel===v) return; t.sel=v; t.mesh.material=TILE_MAT[tileKind(t)]; S.redraw=true; }
-function selCount(){ var n=0; G.tiles.forEach(function(t){ if(t.sel&&!t.under) n++; }); return n; }
-function scoreStage(){
-  var s={n:0,ok:0,danger:0,miss:0,blind:0,sel:0};
-  G.tiles.forEach(function(t){
-    if(t.under) return;
-    s.n++; if(!t.vis) s.blind++; if(t.sel) s.sel++;
-    if(t.sel===t.vis) s.ok++; else if(t.sel) s.danger++; else s.miss++;
+function buildChecks(){
+  var specs=CHECK_RC[car.key]||CHECK_RC.kei;
+  S.checks=specs.map(function(s,idx){
+    var t=G.tiles[s.r*G.cols+s.c];
+    return {idx:idx,label:s.label,tile:t,tier:t&&!t.under?visibilityTier(t.x,t.z):'blind'};
   });
-  s.area=s.blind*TILE*TILE;
+}
+function currentCheck(){ return S.checks[S.checkI]||null; }
+function blindCount(){ var n=0; G.tiles.forEach(function(t){ if(!t.under&&visibilityTier(t.x,t.z)==='blind') n++; }); return n; }
+function gradeAnswer(user,truth){
+  if(user===truth) return 'exact';
+  if((user==='clear'&&truth==='partial')||(user==='partial'&&truth==='clear')) return 'near';
+  if(truth==='blind'&&(user==='clear'||user==='partial')) return 'danger';
+  return 'miss';
+}
+function scoreChecks(){
+  var rows=S.checks.map(function(ch,i){
+    var user=S.answers[i]||'blind', truth=ch.tier, grade=gradeAnswer(user,truth);
+    return {label:ch.label,user:user,truth:truth,grade:grade};
+  });
+  var s={n:rows.length,ok:0,near:0,danger:0,miss:0,rows:rows};
+  rows.forEach(function(r){
+    if(r.grade==='exact') s.ok++; else if(r.grade==='near') s.near++;
+    else if(r.grade==='danger') s.danger++; else s.miss++;
+  });
+  s.blind=blindCount(); s.area=s.blind*TILE*TILE;
   return s;
+}
+function paintTiles(){
+  if(!G) return;
+  G.tiles.forEach(function(t){ if(t.mesh) t.mesh.material=TILE_MAT.none; });
+  var ch=currentCheck();
+  if((S.phase==='check'||S.phase==='reveal')&&ch&&ch.tile&&ch.tile.mesh) tileHi.position.set(ch.tile.x,0.03,ch.tile.z);
+  if(S.phase==='reveal'){
+    var res=S.results[S.carKey];
+    if(res&&res.rows) S.checks.forEach(function(c,i){
+      if(!c.tile||!c.tile.mesh) return;
+      var g=res.rows[i].grade;
+      c.tile.mesh.material=TILE_MAT[g==='exact'?'ok':(g==='near'?'near':(g==='danger'?'danger':'miss'))];
+    });
+  }
+  S.redraw=true;
 }
 
 /* ---------- reveal map (smooth 4-colour map under the tiles) ---------- */
@@ -130,12 +202,11 @@ function stepProbe(dt){
   p.x+=dx*k; p.z+=dz*k; probeMark.position.set(p.x,0.05,p.z); faceCar();
   return true;
 }
-function startTile(){ return nearestTile(-car.P.W/2-1.6,-car.P.L/2-2.2); }
-
 function setCar(key){
   if(car) carRoot.remove(car.group);
   car=buildCar(key); S.carKey=key; carRoot.add(car.group);
-  rebuildOcc(); buildTiles(); computeMap();
-  setProbeTile(startTile(),true);
+  rebuildOcc(); buildTiles(); buildChecks(); computeMap();
+  var t=S.checks[0]&&S.checks[0].tile;
+  setProbeTile(t||nearestTile(-car.P.W/2-1.6,-car.P.L/2-2.2),true);
   layoutMirrors(); S.dirty=true; S.redraw=true;
 }
