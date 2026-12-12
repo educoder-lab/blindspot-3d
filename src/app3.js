@@ -117,11 +117,12 @@ function carSheet(){
   });
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p>';
   h+='<div class="how"><h3>あそびかた</h3><ol>'
-    +'<li>🧒 <b>6か所</b>に 順番に 子を 立てる（ドラッグしても OK）。</li>'
-    +'<li>🪑 <b>運転席</b>と <b>3つのミラー</b>で、どう見えるか たしかめる。</li>'
-    +'<li>「<b>よく見える</b>」「<b>体の一部だけ見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
-    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。あとで 死角マップも 見られるよ。</li></ol></div>';
-  h+='<button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で はじめる！</button></div>';
+    +'<li>🔬 <b>死角実験室</b>で 人を 自由に 動かして ためす。</li>'
+    +'<li>📝 クイズでは <b>6か所</b>を順に。運転席には 人はうつらず、想像して答える。</li>'
+    +'<li>「<b>よく見える</b>」「<b>頭または胴が隠れて見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
+    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。人がうつる運転席ビューで たしかめられるよ。</li></ol></div>';
+  h+='<div class="row"><button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で クイズ！</button>'
+    +'<button data-act="lab">🔬 死角実験室</button></div></div>';
   return h;
 }
 function summarySheet(){
@@ -150,7 +151,7 @@ function resultHTML(){
   h+='<p class="big">'+r.n+'か所中 <b>'+r.ok+'か所</b> ぴったり！'+(r.ok===r.n?' 🎉 かんぺき！':'')+'</p>';
   if(r.danger) h+='<p class="rline danger"><span class="k kd">✕</span><span>見えないのに「見える」と 思った 所：<b>'+r.danger+'か所</b><br><small>いちばん あぶない まちがいだよ。</small></span></p>';
   else h+='<p class="rline good"><span class="k ko">○</span><span>見えない所を「見える」と まちがえなかったね。</span></p>';
-  if(r.near) h+='<p class="rline"><span class="k kn">△</span><span>ちかい！（よく見える ⇔ 体の一部だけ）：<b>'+r.near+'か所</b></span></p>';
+  if(r.near) h+='<p class="rline"><span class="k kn">△</span><span>ちかい！（よく見える ⇔ 頭/胴が隠れて）：<b>'+r.near+'か所</b></span></p>';
   if(r.miss) h+='<p class="rline"><span class="k km">◯</span><span>見えていたのに「見えない」と えらんだ：<b>'+r.miss+'か所</b></span></p>';
   h+='<p class="rline"><span class="k kb"></span><span>この車で 死角の タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
   h+='<ul class="chklist">';
@@ -165,13 +166,17 @@ function resultHTML(){
 function barHTML(){
   if(S.phase==='check'){
     var ch=currentCheck(), n=S.checks.length, i=S.checkI+1;
-    var msg=ch?('<b>'+n+'か所中 '+i+'か所目</b>　'+ch.label+'<br>ここは 運転席から 見えるでしょうか？'):'';
+    var msg=ch?('<b>'+n+'か所中 '+i+'か所目</b>　'+ch.label+'<br>運転席には <b>人はうつりません</b>。さきの場所を 思い出して答えてね。'):'';
     return '<div class="msg">'+msg+'</div>'
       +'<div class="choices">'
       +'<button type="button" class="choice c-clear" data-tier="clear">よく見える</button>'
-      +'<button type="button" class="choice c-part" data-tier="partial">体の一部だけ見える</button>'
+      +'<button type="button" class="choice c-part" data-tier="partial">頭または胴が隠れて見える</button>'
       +'<button type="button" class="choice c-blind" data-tier="blind">見えない</button>'
       +'</div><button data-act="toCar">🚗 車</button>';
+  }
+  if(S.phase==='lab'){
+    return '<div class="msg">🔬 <b>死角実験室</b>　人を 自由に ドラッグ！ 運転席・ミラーで どう見えるか ためしてね。</div>'
+      +'<button data-act="toCar">🚗 車</button><button class="go" data-act="quiz">この車で クイズ！</button>';
   }
   if(S.phase==='reveal'){
     var r=S.results[S.carKey], last=!nextCar();
@@ -192,7 +197,14 @@ function renderUI(){
 }
 function syncVisuals(){
   app.className='ph-'+S.phase+(S.phase==='reveal'&&S.showResult?' show-result':'');
-  $$('#steps li').forEach(function(li){ li.classList.toggle('on',li.getAttribute('data-ph')===S.phase); });
+  $$('#steps li').forEach(function(li){ li.classList.toggle('on',li.getAttribute('data-ph')===S.phase||(S.phase==='lab'&&li.getAttribute('data-ph')==='car')); });
+  var t1=topPane.querySelector('.ptitle'), t2=fvBox.querySelector('.ptitle');
+  if(t1) t1.textContent=S.phase==='lab'?'🔬 死角実験室（上から）':'🛰️ 上から見た 地面';
+  if(t2){
+    if(S.phase==='check') t2.textContent='🪑 運転席（人はうつりません）';
+    else if(S.phase==='lab') t2.textContent='🪑 運転席から見た ながめ';
+    else t2.textContent='🪑 運転席から見た ながめ';
+  }
 }
 function refresh(){ syncVisuals(); renderUI(); S.dirty=false; S.redraw=true; }
 function toast(msg){ var t=document.createElement('div'); t.className='toast'; t.textContent=msg; stage.appendChild(t); setTimeout(function(){ if(t.parentNode) t.parentNode.removeChild(t); },1600); }

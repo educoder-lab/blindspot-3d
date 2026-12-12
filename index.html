@@ -39,7 +39,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #bar .choices{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 320px}
 #bar .choice{flex:1 1 140px;font-size:14px;line-height:1.3;padding:8px 10px;min-height:52px}
 #bar .choice.c-clear{background:#e3f2fd;border:2px solid #1565c0}
-#bar .choice.c-part{background:#fff8e1;border:2px solid #f9a825}
+#bar .choice.c-part{background:#fff8e1;border:2px solid #f9a825;font-size:13px}
 #bar .choice.c-blind{background:#f5f5f5;border:2px solid #78909c}
 .k.kn{color:#f57f17;border:3px solid #fbc02d;border-radius:50%}
 .chklist{margin:8px 0;padding-left:0;list-style:none;font-size:14px;line-height:1.55}
@@ -369,8 +369,8 @@ function buildLot(){
 buildLot();
 
 /* ---------- state ---------- */
-var S={phase:'car',carKey:'kei',results:{},showResult:true,checkI:0,answers:[],checks:[],dirty:true,redraw:true};
-var TIER={clear:'よく見える',partial:'体の一部だけ見える',blind:'見えない'};
+var S={phase:'car',carKey:'kei',results:{},showResult:true,checkI:0,answers:[],checks:[],labHinted:false,dirty:true,redraw:true};
+var TIER={clear:'よく見える',partial:'頭または胴が隠れて見える',blind:'見えない'};
 var CAR_ORDER=['kei','van','truck'];
 var topOnly=new T.Group(); scene.add(topOnly);
 
@@ -382,7 +382,7 @@ var G=null;
 var _hp=new T.Vector3(), _cp=new T.Vector3();
 function seenBy(view){ return ptVisible(view,_hp)||ptVisible(view,_cp); }
 function visibilityTier(x,z){
-  var def=PT.g1, V_=car.views, clear=false, any=false, i, k, v;
+  var def=PT.g1, V_=car.views, clear=false, any=false, headAny=false, chestAny=false, i, k, v;
   for(k in V_){
     v=V_[k]; if(!v||v.disabled) continue;
     var headOk=false, chestOk=false;
@@ -391,14 +391,16 @@ function visibilityTier(x,z){
       _hp.set(x+p[0],p[1],z+p[2]);
       if(ptVisible(v,_hp)) any=true;
     }
-    _hp.set(x+def.head[0],def.head[1],z+def.head[2]); headOk=ptVisible(v,_hp);
-    _hp.set(x+def.chest[0],def.chest[1],z+def.chest[2]); chestOk=ptVisible(v,_hp);
+    _hp.set(x+def.head[0],def.head[1],z+def.head[2]); headOk=ptVisible(v,_hp); if(headOk) headAny=true;
+    _hp.set(x+def.chest[0],def.chest[1],z+def.chest[2]); chestOk=ptVisible(v,_hp); if(chestOk) chestAny=true;
     if(headOk&&chestOk) clear=true;
   }
   if(clear) return 'clear';
-  if(any) return 'partial';
-  return 'blind';
+  if(!any) return 'blind';
+  /* うつるが頭・胴を同時には見られない（少なくともどちらかが隠れる） */
+  return 'partial';
 }
+function childInDriverView(){ return S.phase==='lab'||(S.phase==='reveal'&&!S.showResult); }
 /* Map channel colour: head/chest OR (legacy) */
 function viewAt(x,z){
   var tier=visibilityTier(x,z);
@@ -410,32 +412,51 @@ function viewAt(x,z){
   if(seenBy(V_.room)) return 'room';
   return 'side';
 }
-var CHECK_RC={
+/* 各か所の候補タイル（上から優先）。見えない・頭/胴隠れを多めに、よく見えるは最大1か所 */
+var CHECK_SPECS={
   kei:[
-    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
-    {r:6,c:0,label:'左のすぐよこ'},
-    {r:2,c:0,label:'左のななめ前'},
-    {r:9,c:2,label:'すぐ後ろ'},
-    {r:4,c:0,label:'車の左すぐ（近いところ）'},
-    {r:8,c:4,label:'右のうしろ寄り'}
+    {label:'すぐ前（ボンネットの前）',cands:[[0,2],[0,1],[0,3]]},
+    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
+    {label:'左のななめ前',cands:[[3,0],[4,0],[2,0]]},
+    {label:'すぐ後ろ',cands:[[9,2],[9,1],[8,2]]},
+    {label:'車の左すぐ（近いところ）',cands:[[4,0],[3,0],[5,0]]},
+    {label:'右のうしろ寄り',cands:[[6,2],[8,4],[7,4],[8,3]]}
   ],
   van:[
-    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
-    {r:6,c:0,label:'左のすぐよこ'},
-    {r:2,c:0,label:'左のななめ前'},
-    {r:9,c:2,label:'すぐ後ろ'},
-    {r:4,c:0,label:'車の左すぐ（近いところ）'},
-    {r:8,c:4,label:'右のうしろ寄り'}
+    {label:'すぐ前（ボンネットの前）',cands:[[0,2],[0,1],[1,2]]},
+    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
+    {label:'左のななめ前',cands:[[3,0],[3,1],[2,0],[2,3]]},
+    {label:'すぐ後ろ',cands:[[9,2],[9,1],[8,2]]},
+    {label:'車の左すぐ（近いところ）',cands:[[4,0],[5,0],[3,0]]},
+    {label:'右のうしろ寄り',cands:[[7,2],[8,4],[7,4],[3,3]]}
   ],
   truck:[
-    {r:0,c:3,label:'すぐ前（ボンネットの前）'},
-    {r:6,c:0,label:'左のすぐよこ'},
-    {r:2,c:0,label:'左のななめ前'},
-    {r:10,c:3,label:'すぐ後ろ'},
-    {r:4,c:0,label:'車の左すぐ（近いところ）'},
-    {r:9,c:6,label:'右のうしろ寄り'}
+    {label:'すぐ前（ボンネットの前）',cands:[[0,3],[0,2],[0,4],[0,6]]},
+    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
+    {label:'左のななめ前',cands:[[2,0],[2,1],[3,0],[2,2]]},
+    {label:'すぐ後ろ',cands:[[10,3],[10,2],[9,3],[10,4]]},
+    {label:'車の左すぐ（近いところ）',cands:[[4,0],[5,0],[3,0]]},
+    {label:'右のうしろ寄り',cands:[[9,6],[9,0],[6,5],[6,1]]}
   ]
 };
+function tierScore(tier,clearUsed){
+  if(tier==='blind') return 30;
+  if(tier==='partial') return 22;
+  return clearUsed?2:8;
+}
+function pickCheckTile(cands,usedKeys,clearUsed){
+  var best=null, bestSc=-1;
+  cands.forEach(function(rc){
+    var r=rc[0],c=rc[1], key=r+','+c;
+    if(usedKeys[key]) return;
+    var t=G.tiles[r*G.cols+c];
+    if(!t||t.under) return;
+    var tier=visibilityTier(t.x,t.z);
+    var sc=tierScore(tier,clearUsed);
+    if(sc>bestSc){ bestSc=sc; best={tile:t,tier:tier}; }
+  });
+  return best;
+}
 function buildTiles(){
   while(tileRoot.children.length) tileRoot.remove(tileRoot.children[0]);
   var P=car.P, fp=car.fp;
@@ -464,10 +485,17 @@ function nearestTile(x,z){
   return best;
 }
 function buildChecks(){
-  var specs=CHECK_RC[car.key]||CHECK_RC.kei;
+  var specs=CHECK_SPECS[car.key]||CHECK_SPECS.kei;
+  var usedKeys={}, clearN=0;
   S.checks=specs.map(function(s,idx){
-    var t=G.tiles[s.r*G.cols+s.c];
-    return {idx:idx,label:s.label,tile:t,tier:t&&!t.under?visibilityTier(t.x,t.z):'blind'};
+    var picked=pickCheckTile(s.cands,usedKeys,clearN>=1);
+    if(!picked){
+      var rc=s.cands[0], t=G.tiles[rc[0]*G.cols+rc[1]];
+      picked={tile:t,tier:t&&!t.under?visibilityTier(t.x,t.z):'blind'};
+    }
+    if(picked.tile) usedKeys[picked.tile.r+','+picked.tile.c]=true;
+    if(picked.tier==='clear') clearN++;
+    return {idx:idx,label:s.label,tile:picked.tile,tier:picked.tier};
   });
 }
 function currentCheck(){ return S.checks[S.checkI]||null; }
@@ -496,6 +524,7 @@ function paintTiles(){
   G.tiles.forEach(function(t){ if(t.mesh) t.mesh.material=TILE_MAT.none; });
   var ch=currentCheck();
   if((S.phase==='check'||S.phase==='reveal')&&ch&&ch.tile&&ch.tile.mesh) tileHi.position.set(ch.tile.x,0.03,ch.tile.z);
+  else if(S.phase==='lab'&&probe.tile) tileHi.position.set(probe.tile.x,0.03,probe.tile.z);
   if(S.phase==='reveal'){
     var res=S.results[S.carKey];
     if(res&&res.rows) S.checks.forEach(function(c,i){
@@ -676,11 +705,12 @@ function carSheet(){
   });
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p>';
   h+='<div class="how"><h3>あそびかた</h3><ol>'
-    +'<li>🧒 <b>6か所</b>に 順番に 子を 立てる（ドラッグしても OK）。</li>'
-    +'<li>🪑 <b>運転席</b>と <b>3つのミラー</b>で、どう見えるか たしかめる。</li>'
-    +'<li>「<b>よく見える</b>」「<b>体の一部だけ見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
-    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。あとで 死角マップも 見られるよ。</li></ol></div>';
-  h+='<button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で はじめる！</button></div>';
+    +'<li>🔬 <b>死角実験室</b>で 人を 自由に 動かして ためす。</li>'
+    +'<li>📝 クイズでは <b>6か所</b>を順に。運転席には 人はうつらず、想像して答える。</li>'
+    +'<li>「<b>よく見える</b>」「<b>頭または胴が隠れて見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
+    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。人がうつる運転席ビューで たしかめられるよ。</li></ol></div>';
+  h+='<div class="row"><button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で クイズ！</button>'
+    +'<button data-act="lab">🔬 死角実験室</button></div></div>';
   return h;
 }
 function summarySheet(){
@@ -709,7 +739,7 @@ function resultHTML(){
   h+='<p class="big">'+r.n+'か所中 <b>'+r.ok+'か所</b> ぴったり！'+(r.ok===r.n?' 🎉 かんぺき！':'')+'</p>';
   if(r.danger) h+='<p class="rline danger"><span class="k kd">✕</span><span>見えないのに「見える」と 思った 所：<b>'+r.danger+'か所</b><br><small>いちばん あぶない まちがいだよ。</small></span></p>';
   else h+='<p class="rline good"><span class="k ko">○</span><span>見えない所を「見える」と まちがえなかったね。</span></p>';
-  if(r.near) h+='<p class="rline"><span class="k kn">△</span><span>ちかい！（よく見える ⇔ 体の一部だけ）：<b>'+r.near+'か所</b></span></p>';
+  if(r.near) h+='<p class="rline"><span class="k kn">△</span><span>ちかい！（よく見える ⇔ 頭/胴が隠れて）：<b>'+r.near+'か所</b></span></p>';
   if(r.miss) h+='<p class="rline"><span class="k km">◯</span><span>見えていたのに「見えない」と えらんだ：<b>'+r.miss+'か所</b></span></p>';
   h+='<p class="rline"><span class="k kb"></span><span>この車で 死角の タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
   h+='<ul class="chklist">';
@@ -724,13 +754,17 @@ function resultHTML(){
 function barHTML(){
   if(S.phase==='check'){
     var ch=currentCheck(), n=S.checks.length, i=S.checkI+1;
-    var msg=ch?('<b>'+n+'か所中 '+i+'か所目</b>　'+ch.label+'<br>ここは 運転席から 見えるでしょうか？'):'';
+    var msg=ch?('<b>'+n+'か所中 '+i+'か所目</b>　'+ch.label+'<br>運転席には <b>人はうつりません</b>。さきの場所を 思い出して答えてね。'):'';
     return '<div class="msg">'+msg+'</div>'
       +'<div class="choices">'
       +'<button type="button" class="choice c-clear" data-tier="clear">よく見える</button>'
-      +'<button type="button" class="choice c-part" data-tier="partial">体の一部だけ見える</button>'
+      +'<button type="button" class="choice c-part" data-tier="partial">頭または胴が隠れて見える</button>'
       +'<button type="button" class="choice c-blind" data-tier="blind">見えない</button>'
       +'</div><button data-act="toCar">🚗 車</button>';
+  }
+  if(S.phase==='lab'){
+    return '<div class="msg">🔬 <b>死角実験室</b>　人を 自由に ドラッグ！ 運転席・ミラーで どう見えるか ためしてね。</div>'
+      +'<button data-act="toCar">🚗 車</button><button class="go" data-act="quiz">この車で クイズ！</button>';
   }
   if(S.phase==='reveal'){
     var r=S.results[S.carKey], last=!nextCar();
@@ -751,7 +785,14 @@ function renderUI(){
 }
 function syncVisuals(){
   app.className='ph-'+S.phase+(S.phase==='reveal'&&S.showResult?' show-result':'');
-  $$('#steps li').forEach(function(li){ li.classList.toggle('on',li.getAttribute('data-ph')===S.phase); });
+  $$('#steps li').forEach(function(li){ li.classList.toggle('on',li.getAttribute('data-ph')===S.phase||(S.phase==='lab'&&li.getAttribute('data-ph')==='car')); });
+  var t1=topPane.querySelector('.ptitle'), t2=fvBox.querySelector('.ptitle');
+  if(t1) t1.textContent=S.phase==='lab'?'🔬 死角実験室（上から）':'🛰️ 上から見た 地面';
+  if(t2){
+    if(S.phase==='check') t2.textContent='🪑 運転席（人はうつりません）';
+    else if(S.phase==='lab') t2.textContent='🪑 運転席から見た ながめ';
+    else t2.textContent='🪑 運転席から見た ながめ';
+  }
 }
 function refresh(){ syncVisuals(); renderUI(); S.dirty=false; S.redraw=true; }
 function toast(msg){ var t=document.createElement('div'); t.className='toast'; t.textContent=msg; stage.appendChild(t); setTimeout(function(){ if(t.parentNode) t.parentNode.removeChild(t); },1600); }
@@ -786,19 +827,26 @@ function reveal(){
   S.phase='reveal'; S.showResult=true; computeMap(); paintTiles(); S.dirty=true;
 }
 function toSummary(){ S.phase='summary'; S.dirty=true; }
+function startLab(){
+  S.phase='lab';
+  setProbeTile(nearestTile(-car.P.W/2-1.6,-car.P.L/2-2.2),true);
+  paintTiles();
+  if(!S.labHinted){ S.labHinted=true; toast('オレンジの子を ドラッグして 死角を ためしてみよう！'); }
+  S.dirty=true;
+}
 
 /* ---------- input: drag child on top-down pane only ---------- */
 var gest=null;
 function panePoint(e){ var r=topPane.getBoundingClientRect(); return topToWorld(e.clientX-r.left,e.clientY-r.top); }
 function nearProbe(p){ return Math.hypot(p.x-probe.g.position.x,p.z-probe.g.position.z)<0.62; }
 topPane.addEventListener('pointerdown',function(e){
-  if(gest||(S.phase!=='check'&&S.phase!=='reveal')) return;
+  if(gest||(S.phase!=='lab'&&S.phase!=='reveal')) return;
   e.preventDefault(); try{topPane.setPointerCapture(e.pointerId);}catch(_){}
   if(nearProbe(panePoint(e))){ gest={id:e.pointerId,mode:'drag'}; topPane.style.cursor='grabbing'; }
 });
 topPane.addEventListener('pointermove',function(e){
   if(!gest){
-    if(S.phase==='check'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':'default';
+    if(S.phase==='lab'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':'default';
     return;
   }
   if(e.pointerId!==gest.id||gest.mode!=='drag') return;
@@ -815,6 +863,8 @@ document.addEventListener('click',function(e){
   var act=b.getAttribute('data-act');
   if(act==='car'){ setCar(b.getAttribute('data-k')); paintTiles(); }
   else if(act==='start') startChecks();
+  else if(act==='lab') startLab();
+  else if(act==='quiz') startChecks();
   else if(act==='retry'){ startChecks(); }
   else if(act==='hideResult') S.showResult=false;
   else if(act==='showResult') S.showResult=true;
@@ -848,9 +898,11 @@ function frame(now){
   renderer.setClearColor(CLEAR); renderer.clear();
 
   var tr=paneRect(topPane,cr);
+  var showChildDrv=childInDriverView();
   if(tr.w>8&&tr.h>8){
     fitTop(tr.w,tr.h);
     topOnly.visible=true; mapPlane.visible=S.phase==='reveal'; car.driver.visible=true;
+    probe.g.visible=true;
     drawTo(tr); renderer.setClearColor(0x8a9098); renderer.clear(); renderer.render(scene,topCam);
   }
   topOnly.visible=false; car.driver.visible=false;
@@ -858,6 +910,7 @@ function frame(now){
   var fr=paneRect(fvBox,cr);
   if(fr.w>8&&fr.h>8&&!(S.phase==='reveal'&&S.showResult)){
     placeDriverCam(fr.w,fr.h);
+    probe.g.visible=showChildDrv;
     drawTo(fr); renderer.setClearColor(0xbfe3ff); renderer.clear(); renderer.render(scene,drvCam);
     car.housings.forEach(function(h){h.visible=false;});
     ['left','room','right'].forEach(function(k){
@@ -866,17 +919,19 @@ function frame(now){
       var rt=getRT(k,Math.round(mr.w*DPR),Math.round(mr.h*DPR));
       mirCam.fov=v.vf; mirCam.aspect=v.tx/Math.tan(v.vf/2*D2R); mirCam.updateProjectionMatrix();
       mirCam.position.copy(v.pos); mirCam.quaternion.copy(v.q);
+      probe.g.visible=showChildDrv;
       renderer.setRenderTarget(rt); renderer.setScissorTest(false); renderer.setClearColor(0xbfe3ff); renderer.clear(); renderer.render(scene,mirCam);
       qMat.map=rt.texture; qMat.needsUpdate=true;
       renderer.setRenderTarget(null); drawTo(mr); renderer.clear(); renderer.render(qScene,qCam);
     });
     car.housings.forEach(function(h){h.visible=true;});
+    probe.g.visible=true;
   }
   renderer.setScissorTest(false); renderer.setViewport(0,0,W,H);
   topOnly.visible=true;
 }
-window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startChecks:startChecks,reveal:reveal,toSummary:toSummary,
-  setProbeTile:setProbeTile,pickTier:pickTier,scoreChecks:scoreChecks,visibilityTier:visibilityTier,topToWorld:topToWorld,topFit:function(){return topFit;}};
+window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startChecks:startChecks,startLab:startLab,reveal:reveal,toSummary:toSummary,
+  setProbeTile:setProbeTile,pickTier:pickTier,scoreChecks:scoreChecks,visibilityTier:visibilityTier,childInDriverView:childInDriverView,topToWorld:topToWorld,topFit:function(){return topFit;}};
 
 /* ---------- boot ---------- */
 setCar('kei');
