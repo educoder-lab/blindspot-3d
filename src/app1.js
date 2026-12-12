@@ -85,9 +85,10 @@ function ptVisible(view,P){
 }
 
 /* ---------- people ---------- */
-var SHIRTS=[0xe63946,0x1e88e5,0x43a047,0x8e24aa,0xfb8c00,0x00897b,0xd81b60,0x6d4c41];
-var SHIRT_CSS=['#e63946','#1e88e5','#43a047','#8e24aa','#fb8c00','#00897b','#d81b60','#6d4c41'];
-var LETTERS='ABCDEFGH';
+var SHIRT_CSS=['#e63946','#1e88e5','#43a047','#8e24aa','#fb8c00','#00897b','#f06292','#6d4c41','#fdd835','#00bcd4','#37474f','#f5f5f5'];
+var SHIRT_NAME=['赤い','青い','緑の','むらさきの','オレンジの','青みどりの','ピンクの','茶色の','黄色い','水色の','黒い','白い'];
+var SHIRTS=SHIRT_CSS.map(function(c){ return parseInt(c.slice(1),16); });
+var LETTERS='ABCDEFGHIJKL';
 function buildStand(shirt,s,hat,pack){
   var g=new T.Group();
   bx(g,0.1,0.05,0.18,-0.08,0.025,0.03,0x222222); bx(g,0.1,0.05,0.18,0.08,0.025,0.03,0x222222);
@@ -150,10 +151,11 @@ function buildModel(type,shirt){
   if(type==='g5c') return buildCrouch(shirt);
   return buildBike(shirt);
 }
+function inkOn(css){ var v=parseInt(css.slice(1),16); return ((v>>16)*0.3+((v>>8)&255)*0.59+(v&255)*0.11)>170?'#222':'#fff'; }
 function labelTexture(letter,color,mark){
   var c=document.createElement('canvas'); c.width=c.height=96; var x=c.getContext('2d');
   x.beginPath(); x.arc(48,48,38,0,7); x.fillStyle=color; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
-  x.fillStyle='#fff'; x.font='bold 46px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(letter,48,52);
+  x.fillStyle=inkOn(color); x.font='bold 46px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(letter,48,52);
   if(mark){ x.beginPath(); x.arc(74,22,20,0,7); x.fillStyle=mark==='ok'?'#2e9e4d':'#d3302f'; x.fill(); x.lineWidth=4; x.strokeStyle='#fff'; x.stroke();
     x.fillStyle='#fff'; x.font='bold 26px sans-serif'; x.fillText(mark==='ok'?'○':'×',74,24); }
   var t=new T.CanvasTexture(c); t.colorSpace=T.SRGBColorSpace; return t;

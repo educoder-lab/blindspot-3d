@@ -1,24 +1,28 @@
 
 /* ---------- phases ---------- */
 function toSelect(){
-  S.phase='select'; S.playing=false; S.t=0; S.answer=null; S.pending=null;
+  S.phase='select'; S.playing=false; S.t=0; S.cands=[]; S.answered=false;
   clearPeople(); applyTime(0); carOrbit(); setView('top');
 }
 function startDrive(){
   clearPeople();
   var s=stops();
-  makePlan().forEach(function(pl,i){ addPerson(pl.type,i,pl.tpl,pl.tpl.path(car.P,s)); });
+  var plan=makePlan();
+  plan.people.forEach(function(pl,i){ addPerson(pl.type,i,pl.ci,pl.tpl,pl.tpl.path(car.P,s)); });
   computeVisibility();
-  S.phase='drive'; S.t=0; S.speed=1; S.playing=true; S.answer=null; S.pending=null;
+  S.cands=shuffle(S.people.map(function(p){ return {p:p,tpl:p.tpl,type:p.type,ci:p.ci,picked:false}; })
+    .concat(plan.decoys.map(function(d){ return {p:null,tpl:d.tpl,type:d.type,ci:d.ci,picked:false}; })));
+  S.phase='drive'; S.t=0; S.speed=1; S.playing=true; S.answered=false;
   applyTime(0); renderOverlays(); setView('driver');
 }
 function toQuiz(){
-  S.phase='quiz'; S.playing=false; S.t=DRIVE_T; S.pending=null; renderQuiz(); S.dirty=true;
+  S.phase='quiz'; S.playing=false; S.t=DRIVE_T; renderQuiz(); S.dirty=true;
 }
 function startReplay(){
   S.phase='replay'; S.t=0; S.speed=1; S.playing=true; S.showMap=true; S.mapH='g1';
   computeMap(); carOrbit(); setView('top');
-  toast(S.answer===S.people.length?'⭕ せいかい！ '+S.people.length+'人 いたよ':'ほんとうは '+S.people.length+'人 いたよ！');
+  var hid=S.people.filter(function(p){return !p.seen;}).length;
+  toast(hid?'死角に '+hid+'人 かくれていたよ！':'ぜんぶで '+S.people.length+'人 いたよ');
 }
 function seekTo(t,play){ S.t=Math.max(0,Math.min(DRIVE_T,t)); if(play!==undefined) S.playing=play; lastSample=-1; S.dirty=true; }
 
@@ -67,9 +71,12 @@ panel.addEventListener('click',function(e){
   S.dirty=true;
 });
 $('#quizBox').addEventListener('click',function(e){
-  var n=e.target.closest('[data-n]');
-  if(n){ S.pending=parseInt(n.getAttribute('data-n'),10); renderQuiz(); return; }
-  if(e.target.closest('[data-act="answer"]')&&S.pending!==null){ S.answer=S.pending; startReplay(); }
+  var c=e.target.closest('[data-ci]');
+  if(c){ var k=S.cands[parseInt(c.getAttribute('data-ci'),10)]; k.picked=!k.picked; renderQuiz(); return; }
+  if(e.target.closest('[data-act="answer"]')){
+    S.cands.forEach(function(k){ if(k.p) k.p.picked=k.picked; });
+    S.answered=true; startReplay();
+  }
 });
 $('#vTop').addEventListener('click',function(){ setView('top'); });
 $('#vDrv').addEventListener('click',function(){ setView('driver'); });
