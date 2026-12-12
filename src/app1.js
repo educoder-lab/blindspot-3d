@@ -29,36 +29,47 @@ function bbar(parent,a,b,th,color){
 function V(x,y,z){ return new T.Vector3(x,y,z); }
 
 /* ---------- occlusion (the same boxes that are drawn) ---------- */
-var OCC=[];
-function rebuildOcc(){
-  scene.updateMatrixWorld(true);
-  OCC.length=0;
-  scene.traverse(function(o){
+/* The car never moves: the street scrolls by occShift along +z, so street
+   occluders are stored in street coordinates and the ray is shifted back. */
+var OCC=[], OCCW=[], occShift=0, occCarOnly=false;
+function grabOcc(root,list){
+  root.traverse(function(o){
     if(o.userData&&o.userData.occ&&o.geometry&&o.geometry.parameters){
       var p=o.geometry.parameters;
-      OCC.push({inv:new T.Matrix4().copy(o.matrixWorld).invert(),hx:p.width/2,hy:p.height/2,hz:p.depth/2});
+      list.push({inv:new T.Matrix4().copy(o.matrixWorld).invert(),hx:p.width/2,hy:p.height/2,hz:p.depth/2});
     }
   });
 }
-var _a=new T.Vector3(), _b=new T.Vector3();
-function segBlocked(p0,p1){
-  for(var i=0;i<OCC.length;i++){
-    var o=OCC[i];
-    _a.copy(p0).applyMatrix4(o.inv); _b.copy(p1).applyMatrix4(o.inv);
-    var t0=0,t1=0.985,hit=true;
-    var h=[o.hx,o.hy,o.hz], a=[_a.x,_a.y,_a.z], b=[_b.x,_b.y,_b.z];
-    for(var k=0;k<3;k++){
-      var d=b[k]-a[k];
-      if(Math.abs(d)<1e-9){ if(a[k]<-h[k]||a[k]>h[k]){hit=false;break;} }
-      else{
-        var ta=(-h[k]-a[k])/d, tb=(h[k]-a[k])/d;
-        if(ta>tb){var s=ta;ta=tb;tb=s;}
-        if(ta>t0)t0=ta; if(tb<t1)t1=tb;
-        if(t0>t1){hit=false;break;}
-      }
+function rebuildOcc(){
+  OCC.length=0; OCCW.length=0;
+  carRoot.updateMatrixWorld(true); grabOcc(carRoot,OCC);
+  var wz=worldRoot.position.z; worldRoot.position.z=0; worldRoot.updateMatrixWorld(true);
+  grabOcc(worldRoot,OCCW);
+  worldRoot.position.z=wz; worldRoot.updateMatrixWorld(true);
+}
+var _a=new T.Vector3(), _b=new T.Vector3(), _s0=new T.Vector3(), _s1=new T.Vector3();
+function boxHit(o,p0,p1){
+  _a.copy(p0).applyMatrix4(o.inv); _b.copy(p1).applyMatrix4(o.inv);
+  var t0=0,t1=0.985;
+  var h=[o.hx,o.hy,o.hz], a=[_a.x,_a.y,_a.z], b=[_b.x,_b.y,_b.z];
+  for(var k=0;k<3;k++){
+    var d=b[k]-a[k];
+    if(Math.abs(d)<1e-9){ if(a[k]<-h[k]||a[k]>h[k]) return false; }
+    else{
+      var ta=(-h[k]-a[k])/d, tb=(h[k]-a[k])/d;
+      if(ta>tb){var s=ta;ta=tb;tb=s;}
+      if(ta>t0)t0=ta; if(tb<t1)t1=tb;
+      if(t0>t1) return false;
     }
-    if(hit) return true;
   }
+  return true;
+}
+function segBlocked(p0,p1){
+  var i;
+  for(i=0;i<OCC.length;i++) if(boxHit(OCC[i],p0,p1)) return true;
+  if(occCarOnly||!OCCW.length) return false;
+  _s0.copy(p0); _s0.z-=occShift; _s1.copy(p1); _s1.z-=occShift;
+  for(i=0;i<OCCW.length;i++) if(boxHit(OCCW[i],_s0,_s1)) return true;
   return false;
 }
 var _l=new T.Vector3();
@@ -153,15 +164,15 @@ var CARS={
  kei:{name:'軽自動車（けいじどうしゃ）',emoji:'🚗',note:'小さくて 死角もせまめ',
    L:3.4,W:1.48,H:1.65,color:0xf4c542,roof:0xf4c542,hoodH:0.80,zc:-1.2,zr:-0.80,belt:0.95,rearBelt:0.93,rearStart:1.05,
    eye:[0.32,1.17,0.0],room:[0,1.34,-0.40],mirY:1.0,mirZ:-0.62,mirOut:0.12,wr:0.28,wb:2.3,
-   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.08,sideAspect:1.36,mirW:'21%'},
+   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.08,sideAspect:1.36,mirW:'12%'},
  van:{name:'ミニバン／SUV',emoji:'🚐',note:'高くて ボンネット前・後ろが見えにくい',
    L:4.7,W:1.8,H:1.95,color:0xe9edf2,roof:0xe9edf2,hoodH:1.0,zc:-1.75,zr:-1.12,belt:1.08,rearBelt:1.07,rearStart:1.6,
    eye:[0.40,1.30,0.05],room:[0,1.47,-0.28],mirY:1.12,mirZ:-0.95,mirOut:0.13,wr:0.34,wb:2.8,
-   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.12,sideAspect:1.36,mirW:'21%'},
+   side:{hf:30,vf:22,yaw:8,pitch:-8},rm:{hf:40,vf:11,pitch:-3},pillar:0.12,sideAspect:1.36,mirW:'12%'},
  truck:{name:'トラック',emoji:'🚚',note:'運転席が高くて 死角が とても大きい',
    L:7.0,W:2.3,H:3.1,color:0xf0f0f0,roof:0xf0f0f0,hoodH:1.55,zc:-3.5,zr:-3.4,belt:1.75,rearBelt:1.0,rearStart:3.5,
    eye:[0.5,2.05,-2.75],room:[0,2.3,-3.05],mirY:2.0,mirZ:-3.1,mirOut:0.2,wr:0.5,wb:4.2,
-   side:{hf:20,vf:30,yaw:9,pitch:-12},rm:{hf:40,vf:11,pitch:-3},pillar:0.1,sideAspect:0.7,mirW:'14%'}
+   side:{hf:20,vf:30,yaw:9,pitch:-12},rm:{hf:40,vf:11,pitch:-3},pillar:0.1,sideAspect:0.7,mirW:'7.5%'}
 };
 var carRoot=new T.Group(); scene.add(carRoot);
 var car=null;

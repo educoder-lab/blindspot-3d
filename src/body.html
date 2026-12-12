@@ -1,25 +1,30 @@
-<div id="app">
+<div id="app" class="ph-select v-top">
 <header id="top">
   <h1>🚗 車の死角（しかく）たいけん</h1>
-  <nav id="tabs"><button id="tabFree" class="on">① 死角じっけん室</button><button id="tabQuiz">② 「見えてる？」3問チャレンジ</button></nav>
+  <ol id="steps"><li data-ph="select">① 車をえらぶ</li><li data-ph="drive">② 運転席から見る</li><li data-ph="quiz">③ 何人いた？</li><li data-ph="replay">④ 答えの動画</li></ol>
 </header>
 <main>
   <section id="stage">
     <canvas id="gl"></canvas>
-    <div id="viewSwitch"><button id="vTop" class="on">🛰️ 上から見る</button><button id="vDrv">🪑 運転席（うんてんせき）から見る</button></div>
+    <div id="driverUI">
+      <div class="mirror" id="mL"><div class="mv"></div><div class="mlabel">左ミラー</div><div class="mdots"></div></div>
+      <div class="mirror" id="mM"><div class="mv"></div><div class="mlabel">ルームミラー</div><div class="mblock">荷台（にだい）でふさがれて<br>後ろは見えない！</div><div class="mdots"></div></div>
+      <div class="mirror" id="mR"><div class="mv"></div><div class="mlabel">右ミラー</div><div class="mdots"></div></div>
+    </div>
+    <div id="driveHud"><div id="driveMsg">👀 人は何人いるかな？ ミラーもよく見て 数えよう！</div><div class="prog"><i id="driveProg"></i></div></div>
+    <div id="speedo"><b id="spd">0</b> km/h</div>
+    <div id="quizBox"></div>
     <div id="mapCtl">
       <label class="sw"><input type="checkbox" id="mapOn"><span>死角マップを表示</span></label>
       <div class="hrow"><span>しらべる人の高さ：</span><button data-mh="g1">1年生 115cm</button><button data-mh="g5s">5年生 145cm</button><button data-mh="g5c">しゃがむ 80cm</button></div>
     </div>
-    <div id="legend"><i style="background:rgba(33,150,243,.75)"></i>青：フロントガラスから見える<br><i style="background:rgba(76,175,80,.75)"></i>緑：左右のサイドミラーで見える<br><i style="background:rgba(255,214,10,.85)"></i>黄：ルームミラーで見える<br><i style="background:rgba(244,67,54,.8)"></i>赤：どこからも見えない 死角（しかく）！</div>
-    <div id="camHint">ドラッグ：まわす／ピンチ・ホイール：大きさ／人をドラッグ：動かす</div>
-    <div id="lockMsg" style="display:none">🔒 答え合わせのあとで 運転席から見られるよ</div>
-    <div id="driverUI" style="display:none">
-      <div class="mirror" id="mL"><div class="mv"></div><div class="mlabel">左ミラー</div><div class="mdots"></div></div>
-      <div class="mirror" id="mM"><div class="mv"></div><div class="mlabel">ルームミラー</div><div class="mblock">荷台（にだい）でふさがれて<br>後ろは見えない！</div><div class="mdots"></div></div>
-      <div class="mirror" id="mR"><div class="mv"></div><div class="mlabel">右ミラー</div><div class="mdots"></div></div>
-      <div id="frontDots"><span>👀 フロントガラスから見えている人：</span><span id="fdots"></span></div>
-      <div id="strip"></div>
+    <div id="legend"><i style="background:rgba(33,150,243,.75)"></i>青：フロントガラスから見える<br><i style="background:rgba(76,175,80,.75)"></i>緑：左右のサイドミラーで見える<br><i style="background:rgba(255,214,10,.85)"></i>黄：ルームミラーで見える<br><i style="background:rgba(244,67,54,.8)"></i>赤：どこからも見えない 死角（しかく）！<br><span class="ringkey"><i class="rg"></i>今 見えている人 <i class="rr"></i>今 見えていない人</span></div>
+    <div id="replayBar">
+      <button id="rPlay">⏸</button>
+      <input type="range" id="rSeek" min="0" max="1000" value="0">
+      <span id="rTime"></span>
+      <button id="rSpeed">1倍</button>
+      <span class="vsw"><button id="vTop" class="on">🛰️ 上から</button><button id="vDrv">🪑 運転席から</button></span>
     </div>
   </section>
   <aside id="panel"></aside>
