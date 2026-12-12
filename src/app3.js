@@ -81,6 +81,18 @@ var TILE_DRAW={
   near:function(x){
     x.fillStyle='rgba(255,193,7,0.35)'; x.fillRect(0,0,128,128); x.strokeStyle='#f9a825'; x.lineWidth=8; x.strokeRect(6,6,116,116);
     x.fillStyle='#f57f17'; x.font='bold 48px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('△',64,68);
+  },
+  truthClear:function(x){
+    x.fillStyle='rgba(33,150,243,0.72)'; x.fillRect(0,0,128,128); x.strokeStyle='#fff'; x.lineWidth=5; x.strokeRect(4,4,120,120);
+    x.fillStyle='#fff'; x.font='bold 17px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('よく見える',64,64);
+  },
+  truthPartial:function(x){
+    x.fillStyle='rgba(255,193,7,0.7)'; x.fillRect(0,0,128,128); x.strokeStyle='#fff'; x.lineWidth=5; x.strokeRect(4,4,120,120);
+    x.fillStyle='#4a3000'; x.font='bold 15px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('頭/胴かくれ',64,64);
+  },
+  truthBlind:function(x){
+    x.fillStyle='rgba(244,67,54,0.78)'; x.fillRect(0,0,128,128); x.strokeStyle='#fff'; x.lineWidth=5; x.strokeRect(4,4,120,120);
+    x.fillStyle='#fff'; x.font='bold 17px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('見えない',64,64);
   }
 };
 var TILE_MAT={};
@@ -107,7 +119,13 @@ function shortName(k){ return CARS[k].name.split('（')[0]; }
 function nextCar(){ for(var i=0;i<CAR_ORDER.length;i++) if(!S.results[CAR_ORDER[i]]) return CAR_ORDER[i]; return null; }
 function pct(s){ return Math.round(s.ok/s.n*100); }
 function tierLabel(t){ return TIER[t]||t; }
-function gradeMark(g){ return g==='exact'?'○':(g==='near'?'△':(g==='danger'?'✕':'◯')); }
+function gradeMark(g){ return g==='exact'?'○':(g==='near'?'△':(g==='danger'?'✕':'◇')); }
+function answerMark(g){
+  if(g==='exact') return '<span class="ans ok">答え○</span>';
+  if(g==='near') return '<span class="ans near">答え△</span>';
+  if(g==='danger') return '<span class="ans bad">答え✕</span>';
+  return '<span class="ans miss">答え◇</span>';
+}
 function carSheet(){
   var h='<div class="sheetCard"><h2>① 車をえらぼう</h2><div class="cars">';
   CAR_ORDER.forEach(function(k){
@@ -118,9 +136,9 @@ function carSheet(){
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p>';
   h+='<div class="how"><h3>あそびかた</h3><ol>'
     +'<li>🔬 <b>死角実験室</b>で 人を 自由に 動かして ためす。</li>'
-    +'<li>📝 クイズでは <b>6か所</b>を順に。運転席には 人はうつらず、想像して答える。</li>'
+    +'<li>📝 クイズは <b>9問</b>（近く・中くらい・遠くから ランダム）。運転席には 人はうつらず答える。</li>'
     +'<li>「<b>よく見える</b>」「<b>頭または胴が隠れて見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
-    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。人がうつる運転席ビューで たしかめられるよ。</li></ol></div>';
+    +'<li>✅ 答え合わせでは <b>マップ＝本当の見え方</b>、リストの ○△✕＝<b>答えの正しさ</b>。</li></ol></div>';
   h+='<div class="row"><button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で クイズ！</button>'
     +'<button data-act="lab">🔬 死角実験室</button></div></div>';
   return h;
@@ -156,11 +174,13 @@ function resultHTML(){
   h+='<p class="rline"><span class="k kb"></span><span>この車で 死角の タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
   h+='<ul class="chklist">';
   r.rows.forEach(function(row){
-    h+='<li class="'+row.grade+'"><b>'+gradeMark(row.grade)+'</b> '+row.label+' — あなた：'+tierLabel(row.user)+' ／ 正解：'+tierLabel(row.truth)+'</li>';
+    h+='<li class="'+row.grade+'">'+answerMark(row.grade)+' <b>'+row.num+'.</b> '+row.label
+      +'<br><small>あなた：'+tierLabel(row.user)+' ／ ここは本当は：'+tierLabel(row.truth)+'</small></li>';
   });
   h+='</ul>';
-  h+='<div class="legend"><span><i style="background:rgba(33,150,243,.75)"></i>フロントガラス</span><span><i style="background:rgba(76,175,80,.75)"></i>サイドミラー</span><span><i style="background:rgba(255,214,10,.85)"></i>ルームミラー</span><span><i style="background:rgba(244,67,54,.8)"></i>見えない（死角）</span></div>';
-  h+='<p class="hint">△や ✕ の 所に 人を 動かして、もう一度 運転席から たしかめてみよう。</p>';
+  h+='<p class="hint"><b>出題タイル</b>の色＝その場所の本当の見え方。○△✕◇＝あなたの答えが合ったか（見えない所に ○ がついても「安全」とは限りません）。</p>';
+  h+='<div class="legend"><span><i style="background:rgba(33,150,243,.75)"></i>よく見える</span><span><i style="background:rgba(255,193,7,.85)"></i>頭/胴かくれ</span><span><i style="background:rgba(244,67,54,.8)"></i>見えない</span></div>';
+  h+='<p class="hint">背景マップ：青＝フロント、緑＝ミラー、黄＝ルーム、赤＝死角全体。</p>';
   return h;
 }
 function barHTML(){
