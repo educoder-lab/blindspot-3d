@@ -269,50 +269,56 @@ function viewAt(x,z){
   if(seenBy(V_.room)) return 'room';
   return 'side';
 }
-/* 各か所の候補タイル（上から優先）。見えない・頭/胴隠れを多めに、よく見えるは最大1か所 */
-var CHECK_SPECS={
-  kei:[
-    {label:'すぐ前（ボンネットの前）',cands:[[0,2],[0,1],[0,3]]},
-    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
-    {label:'左のななめ前',cands:[[3,0],[4,0],[2,0]]},
-    {label:'すぐ後ろ',cands:[[9,2],[9,1],[8,2]]},
-    {label:'車の左すぐ（近いところ）',cands:[[4,0],[3,0],[5,0]]},
-    {label:'右のうしろ寄り',cands:[[6,2],[8,4],[7,4],[8,3]]}
-  ],
-  van:[
-    {label:'すぐ前（ボンネットの前）',cands:[[0,2],[0,1],[1,2]]},
-    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
-    {label:'左のななめ前',cands:[[3,0],[3,1],[2,0],[2,3]]},
-    {label:'すぐ後ろ',cands:[[9,2],[9,1],[8,2]]},
-    {label:'車の左すぐ（近いところ）',cands:[[4,0],[5,0],[3,0]]},
-    {label:'右のうしろ寄り',cands:[[7,2],[8,4],[7,4],[3,3]]}
-  ],
-  truck:[
-    {label:'すぐ前（ボンネットの前）',cands:[[0,3],[0,2],[0,4],[0,6]]},
-    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
-    {label:'左のななめ前',cands:[[2,0],[2,1],[3,0],[2,2]]},
-    {label:'すぐ後ろ',cands:[[10,3],[10,2],[9,3],[10,4]]},
-    {label:'車の左すぐ（近いところ）',cands:[[4,0],[5,0],[3,0]]},
-    {label:'右のうしろ寄り',cands:[[9,6],[9,0],[6,5],[6,1]]}
-  ]
-};
-function tierScore(tier,clearUsed){
+var PICK_PER_ZONE=3, MAX_CLEAR_PER_QUIZ=2;
+var ZONE_KEYS=['near','mid','far'];
+var ZONE_LABEL={near:'車の近く',mid:'中くらいの距離',far:'遠い所'};
+function footDist(t){
+  var fp=car.fp;
+  var dx=Math.max(fp.x0-t.x,t.x-fp.x1,0), dz=Math.max(fp.z0-t.z,t.z-fp.z1,0);
+  return Math.hypot(dx,dz);
+}
+function tileZones(){
+  var list=G.tiles.filter(function(t){ return !t.under; });
+  list.sort(function(a,b){ return footDist(a)-footDist(b); });
+  var n=list.length, a=Math.ceil(n/3), b=Math.ceil(2*n/3);
+  return {near:list.slice(0,a),mid:list.slice(a,b),far:list.slice(b)};
+}
+function shuffleArr(arr){
+  for(var i=arr.length-1;i>0;i--){
+    var j=(Math.random()*(i+1))|0, tmp=arr[i]; arr[i]=arr[j]; arr[j]=tmp;
+  }
+  return arr;
+}
+function dirLabel(t){
+  var fp=car.fp, cx=(fp.x0+fp.x1)/2, cz=(fp.z0+fp.z1)/2;
+  var dx=t.x-cx, dz=t.z-cz;
+  var sx=dx>0.35?'右':(dx<-0.35?'左':'');
+  var sz=dz>0.35?'うしろ':(dz<-0.35?'まえ':'');
+  if(sx&&sz) return sx+sz+'ななめ';
+  if(sx) return sx+'よこ';
+  if(sz) return sz+'寄り';
+  return 'まわり';
+}
+function tierScore(tier,clearCap){
   if(tier==='blind') return 30;
   if(tier==='partial') return 22;
-  return clearUsed?2:8;
+  return clearCap?2:8;
 }
-function pickCheckTile(cands,usedKeys,clearUsed){
-  var best=null, bestSc=-1;
-  cands.forEach(function(rc){
-    var r=rc[0],c=rc[1], key=r+','+c;
-    if(usedKeys[key]) return;
-    var t=G.tiles[r*G.cols+c];
-    if(!t||t.under) return;
+function pickFromZone(zoneTiles,count,usedKeys,clearState){
+  var ranked=zoneTiles.filter(function(t){ return !usedKeys[t.r+','+t.c]; }).map(function(t){
     var tier=visibilityTier(t.x,t.z);
-    var sc=tierScore(tier,clearUsed);
-    if(sc>bestSc){ bestSc=sc; best={tile:t,tier:tier}; }
+    return {t:t,tier:tier,sc:tierScore(tier,clearState.n>=MAX_CLEAR_PER_QUIZ)+Math.random()*6};
   });
-  return best;
+  ranked.sort(function(a,b){ return b.sc-a.sc; });
+  var out=[];
+  for(var i=0;i<ranked.length&&out.length<count;i++){
+    var p=ranked[i];
+    if(p.tier==='clear'&&clearState.n>=MAX_CLEAR_PER_QUIZ) continue;
+    if(p.tier==='clear') clearState.n++;
+    usedKeys[p.t.r+','+p.t.c]=true;
+    out.push(p);
+  }
+  return out;
 }
 function buildTiles(){
   while(tileRoot.children.length) tileRoot.remove(tileRoot.children[0]);
@@ -342,17 +348,21 @@ function nearestTile(x,z){
   return best;
 }
 function buildChecks(){
-  var specs=CHECK_SPECS[car.key]||CHECK_SPECS.kei;
-  var usedKeys={}, clearN=0;
-  S.checks=specs.map(function(s,idx){
-    var picked=pickCheckTile(s.cands,usedKeys,clearN>=1);
-    if(!picked){
-      var rc=s.cands[0], t=G.tiles[rc[0]*G.cols+rc[1]];
-      picked={tile:t,tier:t&&!t.under?visibilityTier(t.x,t.z):'blind'};
+  var zones=tileZones(), usedKeys={}, clearState={n:0}, pool=[];
+  function zoneCount(zk){ var n=0; pool.forEach(function(o){ if(o.zone===zk) n++; }); return n; }
+  ZONE_KEYS.forEach(function(zk){
+    while(zoneCount(zk)<PICK_PER_ZONE){
+      var batch=pickFromZone(zones[zk]||[],PICK_PER_ZONE-zoneCount(zk),usedKeys,clearState);
+      if(!batch.length){
+        batch=pickFromZone(G.tiles.filter(function(t){ return !t.under; }),PICK_PER_ZONE-zoneCount(zk),usedKeys,clearState);
+      }
+      if(!batch.length) break;
+      batch.forEach(function(p){ pool.push({zone:zk,tile:p.t,tier:p.tier}); });
     }
-    if(picked.tile) usedKeys[picked.tile.r+','+picked.tile.c]=true;
-    if(picked.tier==='clear') clearN++;
-    return {idx:idx,label:s.label,tile:picked.tile,tier:picked.tier};
+  });
+  shuffleArr(pool);
+  S.checks=pool.map(function(o,idx){
+    return {idx:idx,num:idx+1,zone:o.zone,label:ZONE_LABEL[o.zone]+'（'+dirLabel(o.tile)+'）',tile:o.tile,tier:o.tier};
   });
 }
 function currentCheck(){ return S.checks[S.checkI]||null; }
@@ -366,7 +376,7 @@ function gradeAnswer(user,truth){
 function scoreChecks(){
   var rows=S.checks.map(function(ch,i){
     var user=S.answers[i]||'blind', truth=ch.tier, grade=gradeAnswer(user,truth);
-    return {label:ch.label,user:user,truth:truth,grade:grade};
+    return {num:ch.num,label:ch.label,user:user,truth:truth,grade:grade};
   });
   var s={n:rows.length,ok:0,near:0,danger:0,miss:0,rows:rows};
   rows.forEach(function(r){
@@ -381,13 +391,13 @@ function paintTiles(){
   G.tiles.forEach(function(t){ if(t.mesh) t.mesh.material=TILE_MAT.none; });
   var ch=currentCheck();
   if((S.phase==='check'||S.phase==='reveal')&&ch&&ch.tile&&ch.tile.mesh) tileHi.position.set(ch.tile.x,0.03,ch.tile.z);
-  else if(S.phase==='lab'&&probe.tile) tileHi.position.set(probe.tile.x,0.03,probe.tile.z);
+  else if((S.phase==='lab'||S.phase==='reveal')&&probe.tile) tileHi.position.set(probe.tile.x,0.03,probe.tile.z);
   if(S.phase==='reveal'){
     var res=S.results[S.carKey];
-    if(res&&res.rows) S.checks.forEach(function(c,i){
+    if(res&&res.rows) S.checks.forEach(function(c){
       if(!c.tile||!c.tile.mesh) return;
-      var g=res.rows[i].grade;
-      c.tile.mesh.material=TILE_MAT[g==='exact'?'ok':(g==='near'?'near':(g==='danger'?'danger':'miss'))];
+      var tk=c.tier==='clear'?'truthClear':(c.tier==='partial'?'truthPartial':'truthBlind');
+      c.tile.mesh.material=TILE_MAT[tk]||TILE_MAT.none;
     });
   }
   S.redraw=true;
@@ -526,6 +536,18 @@ var TILE_DRAW={
   near:function(x){
     x.fillStyle='rgba(255,193,7,0.35)'; x.fillRect(0,0,128,128); x.strokeStyle='#f9a825'; x.lineWidth=8; x.strokeRect(6,6,116,116);
     x.fillStyle='#f57f17'; x.font='bold 48px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('△',64,68);
+  },
+  truthClear:function(x){
+    x.fillStyle='rgba(33,150,243,0.72)'; x.fillRect(0,0,128,128); x.strokeStyle='#fff'; x.lineWidth=5; x.strokeRect(4,4,120,120);
+    x.fillStyle='#fff'; x.font='bold 17px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('よく見える',64,64);
+  },
+  truthPartial:function(x){
+    x.fillStyle='rgba(255,193,7,0.7)'; x.fillRect(0,0,128,128); x.strokeStyle='#fff'; x.lineWidth=5; x.strokeRect(4,4,120,120);
+    x.fillStyle='#4a3000'; x.font='bold 15px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('頭/胴かくれ',64,64);
+  },
+  truthBlind:function(x){
+    x.fillStyle='rgba(244,67,54,0.78)'; x.fillRect(0,0,128,128); x.strokeStyle='#fff'; x.lineWidth=5; x.strokeRect(4,4,120,120);
+    x.fillStyle='#fff'; x.font='bold 17px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('見えない',64,64);
   }
 };
 var TILE_MAT={};
@@ -552,7 +574,13 @@ function shortName(k){ return CARS[k].name.split('（')[0]; }
 function nextCar(){ for(var i=0;i<CAR_ORDER.length;i++) if(!S.results[CAR_ORDER[i]]) return CAR_ORDER[i]; return null; }
 function pct(s){ return Math.round(s.ok/s.n*100); }
 function tierLabel(t){ return TIER[t]||t; }
-function gradeMark(g){ return g==='exact'?'○':(g==='near'?'△':(g==='danger'?'✕':'◯')); }
+function gradeMark(g){ return g==='exact'?'○':(g==='near'?'△':(g==='danger'?'✕':'◇')); }
+function answerMark(g){
+  if(g==='exact') return '<span class="ans ok">答え○</span>';
+  if(g==='near') return '<span class="ans near">答え△</span>';
+  if(g==='danger') return '<span class="ans bad">答え✕</span>';
+  return '<span class="ans miss">答え◇</span>';
+}
 function carSheet(){
   var h='<div class="sheetCard"><h2>① 車をえらぼう</h2><div class="cars">';
   CAR_ORDER.forEach(function(k){
@@ -563,9 +591,9 @@ function carSheet(){
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p>';
   h+='<div class="how"><h3>あそびかた</h3><ol>'
     +'<li>🔬 <b>死角実験室</b>で 人を 自由に 動かして ためす。</li>'
-    +'<li>📝 クイズでは <b>6か所</b>を順に。運転席には 人はうつらず、想像して答える。</li>'
+    +'<li>📝 クイズは <b>9問</b>（近く・中くらい・遠くから ランダム）。運転席には 人はうつらず答える。</li>'
     +'<li>「<b>よく見える</b>」「<b>頭または胴が隠れて見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
-    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。人がうつる運転席ビューで たしかめられるよ。</li></ol></div>';
+    +'<li>✅ 答え合わせでは <b>マップ＝本当の見え方</b>、リストの ○△✕＝<b>答えの正しさ</b>。</li></ol></div>';
   h+='<div class="row"><button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で クイズ！</button>'
     +'<button data-act="lab">🔬 死角実験室</button></div></div>';
   return h;
@@ -601,11 +629,13 @@ function resultHTML(){
   h+='<p class="rline"><span class="k kb"></span><span>この車で 死角の タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
   h+='<ul class="chklist">';
   r.rows.forEach(function(row){
-    h+='<li class="'+row.grade+'"><b>'+gradeMark(row.grade)+'</b> '+row.label+' — あなた：'+tierLabel(row.user)+' ／ 正解：'+tierLabel(row.truth)+'</li>';
+    h+='<li class="'+row.grade+'">'+answerMark(row.grade)+' <b>'+row.num+'.</b> '+row.label
+      +'<br><small>あなた：'+tierLabel(row.user)+' ／ ここは本当は：'+tierLabel(row.truth)+'</small></li>';
   });
   h+='</ul>';
-  h+='<div class="legend"><span><i style="background:rgba(33,150,243,.75)"></i>フロントガラス</span><span><i style="background:rgba(76,175,80,.75)"></i>サイドミラー</span><span><i style="background:rgba(255,214,10,.85)"></i>ルームミラー</span><span><i style="background:rgba(244,67,54,.8)"></i>見えない（死角）</span></div>';
-  h+='<p class="hint">△や ✕ の 所に 人を 動かして、もう一度 運転席から たしかめてみよう。</p>';
+  h+='<p class="hint"><b>出題タイル</b>の色＝その場所の本当の見え方。○△✕◇＝あなたの答えが合ったか（見えない所に ○ がついても「安全」とは限りません）。</p>';
+  h+='<div class="legend"><span><i style="background:rgba(33,150,243,.75)"></i>よく見える</span><span><i style="background:rgba(255,193,7,.85)"></i>頭/胴かくれ</span><span><i style="background:rgba(244,67,54,.8)"></i>見えない</span></div>';
+  h+='<p class="hint">背景マップ：青＝フロント、緑＝ミラー、黄＝ルーム、赤＝死角全体。</p>';
   return h;
 }
 function barHTML(){
