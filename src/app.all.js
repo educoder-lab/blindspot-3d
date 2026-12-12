@@ -225,7 +225,7 @@ var tileRoot=new T.Group(); topOnly.add(tileRoot);
 var tileGeo=new T.PlaneGeometry(TILE-0.06,TILE-0.06);
 var G=null;
 var _hp=new T.Vector3(), _cp=new T.Vector3();
-function seenBy(view){ return ptVisible(view,_hp)&&ptVisible(view,_cp); }
+function seenBy(view){ return ptVisible(view,_hp)||ptVisible(view,_cp); }
 /* Which view shows a 1st grader standing at (x,z): 'front' | 'side' | 'room' | '' (blind). */
 function viewAt(x,z){
   var def=PT.g1, V_=car.views;
@@ -449,7 +449,7 @@ function carSheet(){
     +'<li>🪑 <b>運転席の画面</b>と <b>3つのミラー</b>に その子が うつるか、たしかめよう。</li>'
     +'<li>🟦 運転席から <b>見える</b>と思う タイルを <b>タップ</b>して えらぼう（なぞると まとめて えらべるよ）。</li>'
     +'<li>✅ <b>答え合わせ！</b> 合っていた タイルには ○ がつくよ。</li></ol>'
-    +'<p class="hint">頭と胸の りょうほうが、フロントガラスか ミラーに うつったら「見える」だよ。</p></div>';
+    +'<p class="hint">頭<b>または</b>胸の どちらかが、フロントガラスか ミラーに うつったら「見える」だよ。</p></div>';
   h+='<button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で はじめる！</button></div>';
   return h;
 }
