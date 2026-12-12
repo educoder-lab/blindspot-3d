@@ -81,40 +81,40 @@ function walk(t0,x0,z0,x1,z1,speed){
   var len=Math.hypot(x1-x0,z1-z0); return [{t:t0,x:x0,z:z0},{t:t0+len/speed,x:x1,z:z1}];
 }
 var TPL=[
- {id:'startSide',near:true,types:['g1','g5s'],place:'出発の前に 車の左よこから 家へ走った子',
+ {id:'startSide',card:'車の左よこ（スタートのとき）',near:true,types:['g1','g5s'],place:'出発の前に 車の左よこから 家へ走った子',
   path:function(){ var p=walk(0.6,-1.9,GATE.start,GATE.yard,GATE.start,3); p.unshift({t:0,x:-1.9,z:GATE.start}); return p; },yaw:Math.PI/2,
   blind:'車のすぐよこは、前の窓にも ミラーにも 入らない 死角（しかく）だよ。そのあと 塀（へい）のかげに 入ったので、さいごまで 見えなかった。'},
- {id:'startRear',types:['g1','g5c'],place:'スタートのとき 車のすぐ後ろ',
+ {id:'startRear',card:'車のすぐ後ろ（スタートのとき）',types:['g1','g5c'],place:'スタートのとき 車のすぐ後ろ',
   path:function(c){ return stay(0.5,c.L/2+1.3); },yaw:Math.PI,
   blind:'車のすぐ後ろは、ルームミラーでも 下のほうが見えないよ。'},
- {id:'startFront',types:['g5c','g1'],place:'スタートのとき 車の左ななめ前',
+ {id:'startFront',card:'車の左ななめ前（スタートのとき）',types:['g5c','g1'],place:'スタートのとき 車の左ななめ前',
   path:function(c){ return stay(-2.5,-c.L/2-1.3); },yaw:Math.PI/2,
   blind:'ボンネットの前の低い所は、運転席からは かくれて見えないよ。'},
- {id:'bikeFilter',types:['bike'],place:'止まった車の左よこに 後ろから来た自転車',
+ {id:'bikeFilter',card:'車の左がわを走る自転車',types:['bike'],place:'止まった車の左よこに 後ろから来た自転車',
   path:function(c,s){ return [{t:0,x:-1.95,z:16},{t:12.5,x:-1.95,z:-s.d1+0.6},{t:18.6,x:-1.95,z:-s.d1+0.6},{t:40,x:-1.95,z:-s.d1-85}]; },yaw:Math.PI,
   blind:'車の左よこは、左ミラーのはんいの外になりやすいよ。左に曲がる車に まきこまれる事故が おきやすい場所！'},
- {id:'walkerL',types:['g5s','g1'],place:'左の歩道を こちらへ歩く人',
+ {id:'walkerL',card:'左の歩道を こちらへ歩く',types:['g5s','g1'],place:'左の歩道を こちらへ歩く人',
   path:function(){ return walk(0,-3.5,-32,-3.5,10,1.2); },
   blind:'電柱や ミラーのはんいの外に かくれて、見えなかったよ。'},
- {id:'walkerR',types:['g5s','g1'],place:'右の歩道を 同じ向きに歩く人',
+ {id:'walkerR',card:'右の歩道を 同じ向きに歩く',types:['g5s','g1'],place:'右の歩道を 同じ向きに歩く人',
   path:function(){ return walk(0,5.7,-6,5.7,-45,1.1); },
   blind:'右うしろの はなれた所は、右ミラーのはんいの外だったよ。'},
- {id:'crossLR',types:['g5s','g1'],place:'横断歩道を 左からわたる人',
+ {id:'crossLR',card:'横断歩道を 左からわたる',types:['g5s','g1'],place:'横断歩道を 左からわたる人',
   path:function(){ var p=walk(10,-4.2,-55.5,6.8,-55.5,1.3); p.unshift({t:0,x:-4.2,z:-55.5}); return p; },yaw:Math.PI/2,
   blind:'背が低いと、ボンネットのかげに かくれて見えないよ。'},
- {id:'crossRL',types:['g1','g5s'],place:'横断歩道を 右からわたる人',
+ {id:'crossRL',card:'横断歩道を 右からわたる',types:['g1','g5s'],place:'横断歩道を 右からわたる人',
   path:function(){ var p=walk(9,6.8,-54.5,-4.2,-54.5,1.15); p.unshift({t:0,x:6.8,z:-54.5}); return p; },yaw:-Math.PI/2,
   blind:'背が低いと、ボンネットのかげに かくれて見えないよ。'},
- {id:'oncomingBike',types:['bike'],place:'むこうから来る自転車',
+ {id:'oncomingBike',card:'むこうから来る自転車',types:['bike'],place:'むこうから来る自転車',
   path:function(){ return walk(0,3.4,-100,3.4,30,4.5); },
   blind:'右がわを すれちがって、ミラーにも うつらなかったよ。'},
- {id:'parkedCrouch',types:['g5c'],place:'とめてある車のかげ',
+ {id:'parkedCrouch',card:'とめてある車のそば',types:['g5c'],place:'とめてある車のかげ',
   path:function(){ return stay(-7.0,-80.6); },yaw:Math.PI/2,
   blind:'とめてある車のかげに しゃがむと、運転席からは ぜんぜん見えないよ。'},
- {id:'endSide',near:true,types:['g1','g5s'],place:'さいごに 塀のかげから 車の左よこへ出てきた子',
+ {id:'endSide',card:'車の左よこ（さいごに止まったとき）',near:true,types:['g1','g5s'],place:'さいごに 塀のかげから 車の左よこへ出てきた子',
   path:function(c,s){ var z=-s.d2+GATE.end, p=walk(26,GATE.yard,z,-2.5,z,1.3); p.unshift({t:0,x:GATE.yard,z:z}); return p; },yaw:-Math.PI/2,
   blind:'塀（へい）のかげから 出てきて、止まった車のすぐよこに来たよ。すぐよこは 前の窓にも ミラーにも 入らない 死角だよ。'},
- {id:'endRight',types:['g5s'],place:'さいごの場所の 右の歩道',
+ {id:'endRight',card:'右の歩道（さいごに止まったとき）',types:['g5s'],place:'さいごの場所の 右の歩道',
   path:function(c,s){ return stay(5.4,-s.d2-6); },yaw:-Math.PI/2,
   blind:'右ななめ前の はなれた所でも、ピラー（まどわく）のかげに かくれることがあるよ。'}
 ];
@@ -123,8 +123,11 @@ function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random
 function makePlan(){
   var n=3+Math.floor(Math.random()*6);
   var near=shuffle(TPL.filter(function(t){return t.near;})), rest=shuffle(TPL.filter(function(t){return t!==near[0];}));
-  var chosen=[near[0]].concat(rest.slice(0,n-1));
-  return shuffle(chosen).map(function(t){ return {tpl:t,type:pick(t.types)}; });
+  var chosen=[near[0]].concat(rest.slice(0,n-1)), unused=rest.slice(n-1);
+  var decoys=unused.slice(0,Math.min(unused.length,Math.max(3,8-n)));
+  var colors=shuffle(SHIRT_CSS.map(function(c,i){return i;}));
+  var people=shuffle(chosen).map(function(t,i){ return {tpl:t,type:pick(t.types),ci:colors[i]}; });
+  return {people:people,decoys:decoys.map(function(t,i){ return {tpl:t,type:pick(t.types),ci:colors[n+i]}; })};
 }
 function pathAt(path,t,out){
   var a=path[0];
@@ -138,7 +141,7 @@ function pathAt(path,t,out){
 }
 
 /* ---------- state ---------- */
-var S={phase:'select',view:'top',carKey:'kei',people:[],showMap:true,mapH:'g1',t:0,playing:false,speed:1,answer:null,pending:null,dirty:true};
+var S={phase:'select',view:'top',carKey:'kei',people:[],showMap:true,mapH:'g1',t:0,playing:false,speed:1,cands:[],answered:false,dirty:true};
 var peopleRoot=new T.Group(); scene.add(peopleRoot);
 var mapTex=null, mapPlane=null, MAPC=null;
 var MAP={x0:-10,x1:10,z0:-12,z1:12,cell:0.25};
@@ -180,20 +183,20 @@ function computeMap(){
 var ringGeo=new T.RingGeometry(0.5,0.62,40);
 var VIEW_KEYS=['front','left','right','room'], VIEW_BIT={front:1,left:2,right:4,room:8};
 var SEEN_DIST=20, SEEN_MIN=10;
-function addPerson(type,li,tpl,path){
+function addPerson(type,li,ci,tpl,path){
   var def=PT[type], g=new T.Group();
-  var model=buildModel(type,SHIRTS[li]); g.add(model);
+  var model=buildModel(type,SHIRTS[ci]); g.add(model);
   var ring=new T.Mesh(ringGeo,new T.MeshBasicMaterial({color:0xff8a1f,side:T.DoubleSide,transparent:true,opacity:0.95,depthWrite:false}));
   ring.rotation.x=-Math.PI/2; ring.position.y=0.2; ring.renderOrder=6; ring.visible=false; g.add(ring);
-  var sp=new T.Sprite(new T.SpriteMaterial({map:labelTexture(LETTERS[li],SHIRT_CSS[li]),depthTest:false,transparent:true,fog:false}));
+  var sp=new T.Sprite(new T.SpriteMaterial({map:labelTexture(LETTERS[li],SHIRT_CSS[ci]),depthTest:false,transparent:true,fog:false}));
   sp.scale.set(0.8,0.8,1); sp.position.y=def.labelY+0.2; sp.renderOrder=20; sp.visible=false; g.add(sp);
   peopleRoot.add(g);
-  var p={type:type,li:li,tpl:tpl,path:path,yaw:tpl.yaw||0,group:g,model:model,ring:ring,sprite:sp,mark:null,bits:null,seen:false,views:0,tClose:0,tFirst:-1};
+  var p={type:type,li:li,ci:ci,picked:false,tpl:tpl,path:path,yaw:tpl.yaw||0,group:g,model:model,ring:ring,sprite:sp,mark:null,bits:null,seen:false,views:0,tClose:0,tFirst:-1};
   S.people.push(p); return p;
 }
 function clearPeople(){ S.people.forEach(function(p){ peopleRoot.remove(p.group); }); S.people=[]; }
 function setSprite(p,mark){
-  p.sprite.material.map=labelTexture(LETTERS[p.li],SHIRT_CSS[p.li],mark); p.sprite.material.needsUpdate=true; p.mark=mark;
+  p.sprite.material.map=labelTexture(LETTERS[p.li],SHIRT_CSS[p.ci],mark); p.sprite.material.needsUpdate=true; p.mark=mark;
 }
 var _pp={x:0,z:0,dx:0,dz:0,moving:false};
 function personPose(p,t){

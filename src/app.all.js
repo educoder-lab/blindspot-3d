@@ -85,9 +85,10 @@ function ptVisible(view,P){
 }
 
 /* ---------- people ---------- */
-var SHIRTS=[0xe63946,0x1e88e5,0x43a047,0x8e24aa,0xfb8c00,0x00897b,0xd81b60,0x6d4c41];
-var SHIRT_CSS=['#e63946','#1e88e5','#43a047','#8e24aa','#fb8c00','#00897b','#d81b60','#6d4c41'];
-var LETTERS='ABCDEFGH';
+var SHIRT_CSS=['#e63946','#1e88e5','#43a047','#8e24aa','#fb8c00','#00897b','#f06292','#6d4c41','#fdd835','#00bcd4','#37474f','#f5f5f5'];
+var SHIRT_NAME=['赤い','青い','緑の','むらさきの','オレンジの','青みどりの','ピンクの','茶色の','黄色い','水色の','黒い','白い'];
+var SHIRTS=SHIRT_CSS.map(function(c){ return parseInt(c.slice(1),16); });
+var LETTERS='ABCDEFGHIJKL';
 function buildStand(shirt,s,hat,pack){
   var g=new T.Group();
   bx(g,0.1,0.05,0.18,-0.08,0.025,0.03,0x222222); bx(g,0.1,0.05,0.18,0.08,0.025,0.03,0x222222);
@@ -150,10 +151,11 @@ function buildModel(type,shirt){
   if(type==='g5c') return buildCrouch(shirt);
   return buildBike(shirt);
 }
+function inkOn(css){ var v=parseInt(css.slice(1),16); return ((v>>16)*0.3+((v>>8)&255)*0.59+(v&255)*0.11)>170?'#222':'#fff'; }
 function labelTexture(letter,color,mark){
   var c=document.createElement('canvas'); c.width=c.height=96; var x=c.getContext('2d');
   x.beginPath(); x.arc(48,48,38,0,7); x.fillStyle=color; x.fill(); x.lineWidth=7; x.strokeStyle='#fff'; x.stroke();
-  x.fillStyle='#fff'; x.font='bold 46px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(letter,48,52);
+  x.fillStyle=inkOn(color); x.font='bold 46px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(letter,48,52);
   if(mark){ x.beginPath(); x.arc(74,22,20,0,7); x.fillStyle=mark==='ok'?'#2e9e4d':'#d3302f'; x.fill(); x.lineWidth=4; x.strokeStyle='#fff'; x.stroke();
     x.fillStyle='#fff'; x.font='bold 26px sans-serif'; x.fillText(mark==='ok'?'○':'×',74,24); }
   var t=new T.CanvasTexture(c); t.colorSpace=T.SRGBColorSpace; return t;
@@ -340,40 +342,40 @@ function walk(t0,x0,z0,x1,z1,speed){
   var len=Math.hypot(x1-x0,z1-z0); return [{t:t0,x:x0,z:z0},{t:t0+len/speed,x:x1,z:z1}];
 }
 var TPL=[
- {id:'startSide',near:true,types:['g1','g5s'],place:'出発の前に 車の左よこから 家へ走った子',
+ {id:'startSide',card:'車の左よこ（スタートのとき）',near:true,types:['g1','g5s'],place:'出発の前に 車の左よこから 家へ走った子',
   path:function(){ var p=walk(0.6,-1.9,GATE.start,GATE.yard,GATE.start,3); p.unshift({t:0,x:-1.9,z:GATE.start}); return p; },yaw:Math.PI/2,
   blind:'車のすぐよこは、前の窓にも ミラーにも 入らない 死角（しかく）だよ。そのあと 塀（へい）のかげに 入ったので、さいごまで 見えなかった。'},
- {id:'startRear',types:['g1','g5c'],place:'スタートのとき 車のすぐ後ろ',
+ {id:'startRear',card:'車のすぐ後ろ（スタートのとき）',types:['g1','g5c'],place:'スタートのとき 車のすぐ後ろ',
   path:function(c){ return stay(0.5,c.L/2+1.3); },yaw:Math.PI,
   blind:'車のすぐ後ろは、ルームミラーでも 下のほうが見えないよ。'},
- {id:'startFront',types:['g5c','g1'],place:'スタートのとき 車の左ななめ前',
+ {id:'startFront',card:'車の左ななめ前（スタートのとき）',types:['g5c','g1'],place:'スタートのとき 車の左ななめ前',
   path:function(c){ return stay(-2.5,-c.L/2-1.3); },yaw:Math.PI/2,
   blind:'ボンネットの前の低い所は、運転席からは かくれて見えないよ。'},
- {id:'bikeFilter',types:['bike'],place:'止まった車の左よこに 後ろから来た自転車',
+ {id:'bikeFilter',card:'車の左がわを走る自転車',types:['bike'],place:'止まった車の左よこに 後ろから来た自転車',
   path:function(c,s){ return [{t:0,x:-1.95,z:16},{t:12.5,x:-1.95,z:-s.d1+0.6},{t:18.6,x:-1.95,z:-s.d1+0.6},{t:40,x:-1.95,z:-s.d1-85}]; },yaw:Math.PI,
   blind:'車の左よこは、左ミラーのはんいの外になりやすいよ。左に曲がる車に まきこまれる事故が おきやすい場所！'},
- {id:'walkerL',types:['g5s','g1'],place:'左の歩道を こちらへ歩く人',
+ {id:'walkerL',card:'左の歩道を こちらへ歩く',types:['g5s','g1'],place:'左の歩道を こちらへ歩く人',
   path:function(){ return walk(0,-3.5,-32,-3.5,10,1.2); },
   blind:'電柱や ミラーのはんいの外に かくれて、見えなかったよ。'},
- {id:'walkerR',types:['g5s','g1'],place:'右の歩道を 同じ向きに歩く人',
+ {id:'walkerR',card:'右の歩道を 同じ向きに歩く',types:['g5s','g1'],place:'右の歩道を 同じ向きに歩く人',
   path:function(){ return walk(0,5.7,-6,5.7,-45,1.1); },
   blind:'右うしろの はなれた所は、右ミラーのはんいの外だったよ。'},
- {id:'crossLR',types:['g5s','g1'],place:'横断歩道を 左からわたる人',
+ {id:'crossLR',card:'横断歩道を 左からわたる',types:['g5s','g1'],place:'横断歩道を 左からわたる人',
   path:function(){ var p=walk(10,-4.2,-55.5,6.8,-55.5,1.3); p.unshift({t:0,x:-4.2,z:-55.5}); return p; },yaw:Math.PI/2,
   blind:'背が低いと、ボンネットのかげに かくれて見えないよ。'},
- {id:'crossRL',types:['g1','g5s'],place:'横断歩道を 右からわたる人',
+ {id:'crossRL',card:'横断歩道を 右からわたる',types:['g1','g5s'],place:'横断歩道を 右からわたる人',
   path:function(){ var p=walk(9,6.8,-54.5,-4.2,-54.5,1.15); p.unshift({t:0,x:6.8,z:-54.5}); return p; },yaw:-Math.PI/2,
   blind:'背が低いと、ボンネットのかげに かくれて見えないよ。'},
- {id:'oncomingBike',types:['bike'],place:'むこうから来る自転車',
+ {id:'oncomingBike',card:'むこうから来る自転車',types:['bike'],place:'むこうから来る自転車',
   path:function(){ return walk(0,3.4,-100,3.4,30,4.5); },
   blind:'右がわを すれちがって、ミラーにも うつらなかったよ。'},
- {id:'parkedCrouch',types:['g5c'],place:'とめてある車のかげ',
+ {id:'parkedCrouch',card:'とめてある車のそば',types:['g5c'],place:'とめてある車のかげ',
   path:function(){ return stay(-7.0,-80.6); },yaw:Math.PI/2,
   blind:'とめてある車のかげに しゃがむと、運転席からは ぜんぜん見えないよ。'},
- {id:'endSide',near:true,types:['g1','g5s'],place:'さいごに 塀のかげから 車の左よこへ出てきた子',
+ {id:'endSide',card:'車の左よこ（さいごに止まったとき）',near:true,types:['g1','g5s'],place:'さいごに 塀のかげから 車の左よこへ出てきた子',
   path:function(c,s){ var z=-s.d2+GATE.end, p=walk(26,GATE.yard,z,-2.5,z,1.3); p.unshift({t:0,x:GATE.yard,z:z}); return p; },yaw:-Math.PI/2,
   blind:'塀（へい）のかげから 出てきて、止まった車のすぐよこに来たよ。すぐよこは 前の窓にも ミラーにも 入らない 死角だよ。'},
- {id:'endRight',types:['g5s'],place:'さいごの場所の 右の歩道',
+ {id:'endRight',card:'右の歩道（さいごに止まったとき）',types:['g5s'],place:'さいごの場所の 右の歩道',
   path:function(c,s){ return stay(5.4,-s.d2-6); },yaw:-Math.PI/2,
   blind:'右ななめ前の はなれた所でも、ピラー（まどわく）のかげに かくれることがあるよ。'}
 ];
@@ -382,8 +384,11 @@ function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random
 function makePlan(){
   var n=3+Math.floor(Math.random()*6);
   var near=shuffle(TPL.filter(function(t){return t.near;})), rest=shuffle(TPL.filter(function(t){return t!==near[0];}));
-  var chosen=[near[0]].concat(rest.slice(0,n-1));
-  return shuffle(chosen).map(function(t){ return {tpl:t,type:pick(t.types)}; });
+  var chosen=[near[0]].concat(rest.slice(0,n-1)), unused=rest.slice(n-1);
+  var decoys=unused.slice(0,Math.min(unused.length,Math.max(3,8-n)));
+  var colors=shuffle(SHIRT_CSS.map(function(c,i){return i;}));
+  var people=shuffle(chosen).map(function(t,i){ return {tpl:t,type:pick(t.types),ci:colors[i]}; });
+  return {people:people,decoys:decoys.map(function(t,i){ return {tpl:t,type:pick(t.types),ci:colors[n+i]}; })};
 }
 function pathAt(path,t,out){
   var a=path[0];
@@ -397,7 +402,7 @@ function pathAt(path,t,out){
 }
 
 /* ---------- state ---------- */
-var S={phase:'select',view:'top',carKey:'kei',people:[],showMap:true,mapH:'g1',t:0,playing:false,speed:1,answer:null,pending:null,dirty:true};
+var S={phase:'select',view:'top',carKey:'kei',people:[],showMap:true,mapH:'g1',t:0,playing:false,speed:1,cands:[],answered:false,dirty:true};
 var peopleRoot=new T.Group(); scene.add(peopleRoot);
 var mapTex=null, mapPlane=null, MAPC=null;
 var MAP={x0:-10,x1:10,z0:-12,z1:12,cell:0.25};
@@ -439,20 +444,20 @@ function computeMap(){
 var ringGeo=new T.RingGeometry(0.5,0.62,40);
 var VIEW_KEYS=['front','left','right','room'], VIEW_BIT={front:1,left:2,right:4,room:8};
 var SEEN_DIST=20, SEEN_MIN=10;
-function addPerson(type,li,tpl,path){
+function addPerson(type,li,ci,tpl,path){
   var def=PT[type], g=new T.Group();
-  var model=buildModel(type,SHIRTS[li]); g.add(model);
+  var model=buildModel(type,SHIRTS[ci]); g.add(model);
   var ring=new T.Mesh(ringGeo,new T.MeshBasicMaterial({color:0xff8a1f,side:T.DoubleSide,transparent:true,opacity:0.95,depthWrite:false}));
   ring.rotation.x=-Math.PI/2; ring.position.y=0.2; ring.renderOrder=6; ring.visible=false; g.add(ring);
-  var sp=new T.Sprite(new T.SpriteMaterial({map:labelTexture(LETTERS[li],SHIRT_CSS[li]),depthTest:false,transparent:true,fog:false}));
+  var sp=new T.Sprite(new T.SpriteMaterial({map:labelTexture(LETTERS[li],SHIRT_CSS[ci]),depthTest:false,transparent:true,fog:false}));
   sp.scale.set(0.8,0.8,1); sp.position.y=def.labelY+0.2; sp.renderOrder=20; sp.visible=false; g.add(sp);
   peopleRoot.add(g);
-  var p={type:type,li:li,tpl:tpl,path:path,yaw:tpl.yaw||0,group:g,model:model,ring:ring,sprite:sp,mark:null,bits:null,seen:false,views:0,tClose:0,tFirst:-1};
+  var p={type:type,li:li,ci:ci,picked:false,tpl:tpl,path:path,yaw:tpl.yaw||0,group:g,model:model,ring:ring,sprite:sp,mark:null,bits:null,seen:false,views:0,tClose:0,tFirst:-1};
   S.people.push(p); return p;
 }
 function clearPeople(){ S.people.forEach(function(p){ peopleRoot.remove(p.group); }); S.people=[]; }
 function setSprite(p,mark){
-  p.sprite.material.map=labelTexture(LETTERS[p.li],SHIRT_CSS[p.li],mark); p.sprite.material.needsUpdate=true; p.mark=mark;
+  p.sprite.material.map=labelTexture(LETTERS[p.li],SHIRT_CSS[p.ci],mark); p.sprite.material.needsUpdate=true; p.mark=mark;
 }
 var _pp={x:0,z:0,dx:0,dz:0,moving:false};
 function personPose(p,t){
@@ -543,31 +548,59 @@ function getRT(k,w,h){
 
 /* ---------- UI ---------- */
 var stage=$('#stage'), panel=$('#panel'), app=$('#app');
-function dotHTML(p){ return '<span class="dot" style="background:'+SHIRT_CSS[p.li]+'">'+LETTERS[p.li]+'</span>'; }
+function dotHTML(p){ return '<span class="dot" style="background:'+SHIRT_CSS[p.ci]+';color:'+inkOn(SHIRT_CSS[p.ci])+'">'+LETTERS[p.li]+'</span>'; }
+var thumbR=null, thumbScene=null, thumbCam=null, thumbCache={};
+function thumbURL(type,ci){
+  var key=type+':'+ci; if(thumbCache[key]) return thumbCache[key];
+  if(!thumbR){
+    thumbR=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,alpha:true}); thumbR.setSize(200,220,false);
+    thumbScene=new T.Scene(); thumbScene.add(new T.HemisphereLight(0xffffff,0x8d97a3,1.1));
+    var sl=new T.DirectionalLight(0xffffff,0.8); sl.position.set(3,5,4); thumbScene.add(sl);
+    thumbCam=new T.PerspectiveCamera(30,200/220,0.1,50);
+  }
+  var m=buildModel(type,SHIRTS[ci]); m.rotation.y=type==='bike'?-0.9:0.5; thumbScene.add(m);
+  var big=type==='bike', cy=type==='g5c'?0.45:(type==='g1'?0.62:0.75);
+  thumbCam.position.set(0,cy+0.35,big?3.9:(type==='g5c'?2.1:(type==='g1'?2.3:2.7))); thumbCam.lookAt(0,cy,0);
+  thumbR.setClearColor(0xe8f1fb,1); thumbR.render(thumbScene,thumbCam);
+  thumbCache[key]=thumbR.domElement.toDataURL('image/png');
+  thumbScene.remove(m);
+  return thumbCache[key];
+}
+function candName(c){ return SHIRT_NAME[c.ci]+'服の'+PT[c.type].short; }
 function fmtT(t){ return Math.floor(t)+'秒'; }
 function selectPanel(){
   var h='<div class="card"><h3>① 車をえらぼう</h3><div class="row">';
   Object.keys(CARS).forEach(function(k){ var c=CARS[k]; h+='<button class="carbtn'+(k===S.carKey?' on':'')+'" data-act="car" data-k="'+k+'"><b>'+c.emoji+'</b>'+c.name.split('（')[0]+'</button>'; });
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p></div>';
   h+='<div class="card"><h3>② 運転席から 見てみよう</h3><p>車が出発すると、<b>運転手の目</b>で まわりが見えるよ。左右の<b>サイドミラー</b>と、上の<b>ルームミラー</b>も 見てね。</p>';
-  h+='<p class="warn">👀 まわりに 人は何人いるかな？ よく見て 数えよう！</p><p class="hint">人の数と 場所は、毎回かわるよ。</p>';
+  h+='<p class="warn">👀 どんな人が どこにいたか、服の色と場所を よく見て おぼえよう！</p><p class="hint">あとで「見えた人」を えらぶよ。人の数と 場所は、毎回かわるよ。</p>';
   h+='<button class="go" data-act="start">🚗 出発！</button></div>';
   return h;
 }
 function replayPanel(){
-  var n=S.people.length, seen=S.people.filter(function(p){return p.seen;}).length, ok=(S.answer===n);
-  var h='<div class="card"><p class="qtitle">'+(ok?'⭕ せいかい！':'❌ ざんねん！')+'</p>';
-  h+='<p class="big">こたえ：'+S.answer+'人　→　ほんとうは <span class="warn">'+n+'人</span></p>';
-  h+='<p>運転席から見えた人：<b>'+seen+'人</b>　／　いちども見えなかった人：<b class="warn">'+(n-seen)+'人</b></p>';
+  var seen=S.people.filter(function(p){return p.seen;}), blind=S.people.filter(function(p){return !p.seen;});
+  var found=seen.filter(function(p){return p.picked;}).length;
+  var wrong=S.cands.filter(function(c){return !c.p&&c.picked;});
+  var perfect=found===seen.length&&!wrong.length;
+  var h='<div class="card"><p class="qtitle">'+(perfect?'⭕ かんぺき！':'こたえあわせ')+'</p>';
+  h+='<p class="big">見えた人 '+seen.length+'人のうち、<b>'+found+'人</b> えらべたよ。</p>';
+  if(wrong.length) h+='<p>いなかった人を <b class="warn">'+wrong.length+'人</b> えらんだよ。</p>';
+  h+='<p>でも ほんとうは、<b class="warn">死角に '+blind.length+'人</b> かくれていたよ！ ぜんぶで '+S.people.length+'人 いたんだ。</p>';
   h+='<p class="hint">動画で、どこに人がいたか たしかめよう。'+(S.showMap?'地面の赤いところが 運転席から見えない 死角（しかく）だよ。':'')+'</p></div>';
   h+='<div class="card"><h3>いた人（タップすると その場面へ）</h3>';
   S.people.forEach(function(p){
     var st=p.seen?'<span class="st seen">見えた：'+viewNames(p.views).join('・')+'</span>':'<span class="st blind">⚠ 死角でいちども見えなかった</span>';
-    h+='<button class="chip" data-act="seek" data-li="'+p.li+'">'+dotHTML(p)+'<span class="nm">'+PT[p.type].name+'<small>'+p.tpl.place+'</small></span>'+st;
+    var you=p.seen?(p.picked?'<span class="st pick ok">⭕ えらべた</span>':'<span class="st none">見のがした</span>'):(p.picked?'<span class="st none">えらんだけど 見えないはず</span>':'');
+    h+='<button class="chip" data-act="seek" data-li="'+p.li+'">'+dotHTML(p)+'<span class="nm">'+candName(p)+'<small>'+p.tpl.place+'</small></span>'+st+you;
     if(!p.seen) h+='<span class="why">'+p.tpl.blind+'</span>';
     h+='</button>';
   });
   h+='</div>';
+  if(wrong.length){
+    h+='<div class="card"><h3>❌ この人たちは いなかったよ</h3>';
+    wrong.forEach(function(c){ h+='<div class="chip ghost"><img src="'+thumbURL(c.type,c.ci)+'" alt=""><span class="nm">'+candName(c)+'<small>'+c.tpl.card+'</small></span></div>'; });
+    h+='</div>';
+  }
   h+='<div class="card"><h3>✨ おぼえておこう</h3><ul class="sum">';
   h+='<li>車の<b>すぐ前・すぐよこ・すぐ後ろ</b>は、運転手から見えないことが多いよ。</li>';
   h+='<li><b>しゃがんだ子</b>や<b>背の低い子</b>は とくに かくれやすい。</li>';
@@ -578,14 +611,17 @@ function replayPanel(){
 }
 var panelKey='';
 function renderPanel(){
-  var key=S.phase+':'+S.carKey+':'+S.showMap; if(key===panelKey) return; panelKey=key;
+  var key=S.phase+':'+S.carKey+':'+S.showMap+':'+S.answered; if(key===panelKey) return; panelKey=key;
   panel.innerHTML=(S.phase==='select')?selectPanel():(S.phase==='replay')?replayPanel():'';
   panel.scrollTop=0;
 }
 function renderQuiz(){
-  var h='<div class="qcard"><p class="qtitle">❓ 人は 何人 いましたか？</p><p class="hint">運転席から見えた人を 思い出して えらんでね。</p><div class="nums">';
-  for(var i=0;i<=10;i++) h+='<button data-n="'+i+'"'+(S.pending===i?' class="on"':'')+'>'+i+'</button>';
-  h+='</div><button class="go" data-act="answer"'+(S.pending===null?' disabled':'')+'>こたえる！</button></div>';
+  var n=S.cands.filter(function(c){return c.picked;}).length;
+  var h='<div class="qcard"><p class="qtitle">👀 運転席から 見えた人は だれ？</p><p class="hint">見えた人を ぜんぶ タップしてね（いなかった人も まざっているよ）。</p><div class="cands">';
+  S.cands.forEach(function(c,i){
+    h+='<button class="cand'+(c.picked?' on':'')+'" data-ci="'+i+'"><img src="'+thumbURL(c.type,c.ci)+'" alt=""><b>'+candName(c)+'</b><small>'+c.tpl.card+'</small></button>';
+  });
+  h+='</div><button class="go" data-act="answer">こたえる！（'+n+'人 えらんだ）</button></div>';
   $('#quizBox').innerHTML=h;
 }
 function renderOverlays(){
@@ -618,24 +654,28 @@ function toast(msg){ var t=document.createElement('div'); t.className='toast'; t
 
 /* ---------- phases ---------- */
 function toSelect(){
-  S.phase='select'; S.playing=false; S.t=0; S.answer=null; S.pending=null;
+  S.phase='select'; S.playing=false; S.t=0; S.cands=[]; S.answered=false;
   clearPeople(); applyTime(0); carOrbit(); setView('top');
 }
 function startDrive(){
   clearPeople();
   var s=stops();
-  makePlan().forEach(function(pl,i){ addPerson(pl.type,i,pl.tpl,pl.tpl.path(car.P,s)); });
+  var plan=makePlan();
+  plan.people.forEach(function(pl,i){ addPerson(pl.type,i,pl.ci,pl.tpl,pl.tpl.path(car.P,s)); });
   computeVisibility();
-  S.phase='drive'; S.t=0; S.speed=1; S.playing=true; S.answer=null; S.pending=null;
+  S.cands=shuffle(S.people.map(function(p){ return {p:p,tpl:p.tpl,type:p.type,ci:p.ci,picked:false}; })
+    .concat(plan.decoys.map(function(d){ return {p:null,tpl:d.tpl,type:d.type,ci:d.ci,picked:false}; })));
+  S.phase='drive'; S.t=0; S.speed=1; S.playing=true; S.answered=false;
   applyTime(0); renderOverlays(); setView('driver');
 }
 function toQuiz(){
-  S.phase='quiz'; S.playing=false; S.t=DRIVE_T; S.pending=null; renderQuiz(); S.dirty=true;
+  S.phase='quiz'; S.playing=false; S.t=DRIVE_T; renderQuiz(); S.dirty=true;
 }
 function startReplay(){
   S.phase='replay'; S.t=0; S.speed=1; S.playing=true; S.showMap=true; S.mapH='g1';
   computeMap(); carOrbit(); setView('top');
-  toast(S.answer===S.people.length?'⭕ せいかい！ '+S.people.length+'人 いたよ':'ほんとうは '+S.people.length+'人 いたよ！');
+  var hid=S.people.filter(function(p){return !p.seen;}).length;
+  toast(hid?'死角に '+hid+'人 かくれていたよ！':'ぜんぶで '+S.people.length+'人 いたよ');
 }
 function seekTo(t,play){ S.t=Math.max(0,Math.min(DRIVE_T,t)); if(play!==undefined) S.playing=play; lastSample=-1; S.dirty=true; }
 
@@ -684,9 +724,12 @@ panel.addEventListener('click',function(e){
   S.dirty=true;
 });
 $('#quizBox').addEventListener('click',function(e){
-  var n=e.target.closest('[data-n]');
-  if(n){ S.pending=parseInt(n.getAttribute('data-n'),10); renderQuiz(); return; }
-  if(e.target.closest('[data-act="answer"]')&&S.pending!==null){ S.answer=S.pending; startReplay(); }
+  var c=e.target.closest('[data-ci]');
+  if(c){ var k=S.cands[parseInt(c.getAttribute('data-ci'),10)]; k.picked=!k.picked; renderQuiz(); return; }
+  if(e.target.closest('[data-act="answer"]')){
+    S.cands.forEach(function(k){ if(k.p) k.p.picked=k.picked; });
+    S.answered=true; startReplay();
+  }
 });
 $('#vTop').addEventListener('click',function(){ setView('top'); });
 $('#vDrv').addEventListener('click',function(){ setView('driver'); });

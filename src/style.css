@@ -72,11 +72,18 @@ button.go{display:block;width:100%;margin-top:8px;font-size:20px;padding:14px;ba
 .ph-drive #speedo{display:block}
 #quizBox{position:absolute;inset:0;z-index:8;background:rgba(10,25,45,.55);display:none;align-items:center;justify-content:center;padding:12px}
 .ph-quiz #quizBox{display:flex}
-.qcard{background:#fff;border-radius:18px;padding:18px 20px;max-width:560px;width:100%;box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center}
+.qcard{background:#fff;border-radius:18px;padding:16px 18px;max-width:760px;width:100%;box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center}
 .qcard .qtitle{font-size:24px}
-.nums{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}
-.nums button{font-size:24px;min-height:56px;background:#e8f3ff}
-.nums button.on{background:#ff8a1f;color:#fff}
+.qcard{max-height:100%;overflow-y:auto}
+.cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin:12px 0}
+.cand{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px;background:#f4f8fd;border:3px solid #d6e3f2;box-shadow:none;font-size:13px;line-height:1.3}
+.cand img{width:100%;max-width:110px;aspect-ratio:200/220;border-radius:8px;background:#e8f1fb}
+.cand small{font-weight:400;font-size:11.5px;color:#4a5c70}
+.cand.on{border-color:#ff8a1f;background:#fff4e8;color:#1d2b3a}
+.cand.on:after{content:"✓";position:absolute;right:6px;top:4px;width:26px;height:26px;border-radius:50%;background:#ff8a1f;color:#fff;font-size:17px;line-height:26px}
+.chip.ghost{cursor:default}
+.chip.ghost img{width:44px;border-radius:6px}
+.st.pick.ok{background:#d9f5df;color:#12702a}
 #replayBar{position:absolute;left:8px;right:8px;bottom:8px;z-index:6;display:none;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(0,0,0,.5);border-radius:14px;padding:6px 8px}
 .ph-replay #replayBar{display:flex}
 #replayBar button{min-height:40px;padding:6px 12px}
@@ -97,9 +104,10 @@ ul.sum{margin:6px 0;padding-left:20px;font-size:14px;line-height:1.7}
 @media (max-width:900px),(max-aspect-ratio:1/1){
   main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(300px,56%) minmax(0,1fr)}
   #panel{border-left:0;border-top:3px solid #c5d8ee}
+  .ph-drive main,.ph-quiz main{grid-template-rows:minmax(0,1fr)}
   #top h1{font-size:16px}
   #steps li{font-size:11px;padding:3px 7px}
-  .nums button{font-size:20px;min-height:46px}
+  .cands{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
   #mapCtl{font-size:12px;padding:6px 8px}
   #mapCtl label.sw{font-size:13px}
   .mirror{border-width:3px;border-radius:10px}

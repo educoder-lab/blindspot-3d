@@ -38,31 +38,59 @@ function getRT(k,w,h){
 
 /* ---------- UI ---------- */
 var stage=$('#stage'), panel=$('#panel'), app=$('#app');
-function dotHTML(p){ return '<span class="dot" style="background:'+SHIRT_CSS[p.li]+'">'+LETTERS[p.li]+'</span>'; }
+function dotHTML(p){ return '<span class="dot" style="background:'+SHIRT_CSS[p.ci]+';color:'+inkOn(SHIRT_CSS[p.ci])+'">'+LETTERS[p.li]+'</span>'; }
+var thumbR=null, thumbScene=null, thumbCam=null, thumbCache={};
+function thumbURL(type,ci){
+  var key=type+':'+ci; if(thumbCache[key]) return thumbCache[key];
+  if(!thumbR){
+    thumbR=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,alpha:true}); thumbR.setSize(200,220,false);
+    thumbScene=new T.Scene(); thumbScene.add(new T.HemisphereLight(0xffffff,0x8d97a3,1.1));
+    var sl=new T.DirectionalLight(0xffffff,0.8); sl.position.set(3,5,4); thumbScene.add(sl);
+    thumbCam=new T.PerspectiveCamera(30,200/220,0.1,50);
+  }
+  var m=buildModel(type,SHIRTS[ci]); m.rotation.y=type==='bike'?-0.9:0.5; thumbScene.add(m);
+  var big=type==='bike', cy=type==='g5c'?0.45:(type==='g1'?0.62:0.75);
+  thumbCam.position.set(0,cy+0.35,big?3.9:(type==='g5c'?2.1:(type==='g1'?2.3:2.7))); thumbCam.lookAt(0,cy,0);
+  thumbR.setClearColor(0xe8f1fb,1); thumbR.render(thumbScene,thumbCam);
+  thumbCache[key]=thumbR.domElement.toDataURL('image/png');
+  thumbScene.remove(m);
+  return thumbCache[key];
+}
+function candName(c){ return SHIRT_NAME[c.ci]+'服の'+PT[c.type].short; }
 function fmtT(t){ return Math.floor(t)+'秒'; }
 function selectPanel(){
   var h='<div class="card"><h3>① 車をえらぼう</h3><div class="row">';
   Object.keys(CARS).forEach(function(k){ var c=CARS[k]; h+='<button class="carbtn'+(k===S.carKey?' on':'')+'" data-act="car" data-k="'+k+'"><b>'+c.emoji+'</b>'+c.name.split('（')[0]+'</button>'; });
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p></div>';
   h+='<div class="card"><h3>② 運転席から 見てみよう</h3><p>車が出発すると、<b>運転手の目</b>で まわりが見えるよ。左右の<b>サイドミラー</b>と、上の<b>ルームミラー</b>も 見てね。</p>';
-  h+='<p class="warn">👀 まわりに 人は何人いるかな？ よく見て 数えよう！</p><p class="hint">人の数と 場所は、毎回かわるよ。</p>';
+  h+='<p class="warn">👀 どんな人が どこにいたか、服の色と場所を よく見て おぼえよう！</p><p class="hint">あとで「見えた人」を えらぶよ。人の数と 場所は、毎回かわるよ。</p>';
   h+='<button class="go" data-act="start">🚗 出発！</button></div>';
   return h;
 }
 function replayPanel(){
-  var n=S.people.length, seen=S.people.filter(function(p){return p.seen;}).length, ok=(S.answer===n);
-  var h='<div class="card"><p class="qtitle">'+(ok?'⭕ せいかい！':'❌ ざんねん！')+'</p>';
-  h+='<p class="big">こたえ：'+S.answer+'人　→　ほんとうは <span class="warn">'+n+'人</span></p>';
-  h+='<p>運転席から見えた人：<b>'+seen+'人</b>　／　いちども見えなかった人：<b class="warn">'+(n-seen)+'人</b></p>';
+  var seen=S.people.filter(function(p){return p.seen;}), blind=S.people.filter(function(p){return !p.seen;});
+  var found=seen.filter(function(p){return p.picked;}).length;
+  var wrong=S.cands.filter(function(c){return !c.p&&c.picked;});
+  var perfect=found===seen.length&&!wrong.length;
+  var h='<div class="card"><p class="qtitle">'+(perfect?'⭕ かんぺき！':'こたえあわせ')+'</p>';
+  h+='<p class="big">見えた人 '+seen.length+'人のうち、<b>'+found+'人</b> えらべたよ。</p>';
+  if(wrong.length) h+='<p>いなかった人を <b class="warn">'+wrong.length+'人</b> えらんだよ。</p>';
+  h+='<p>でも ほんとうは、<b class="warn">死角に '+blind.length+'人</b> かくれていたよ！ ぜんぶで '+S.people.length+'人 いたんだ。</p>';
   h+='<p class="hint">動画で、どこに人がいたか たしかめよう。'+(S.showMap?'地面の赤いところが 運転席から見えない 死角（しかく）だよ。':'')+'</p></div>';
   h+='<div class="card"><h3>いた人（タップすると その場面へ）</h3>';
   S.people.forEach(function(p){
     var st=p.seen?'<span class="st seen">見えた：'+viewNames(p.views).join('・')+'</span>':'<span class="st blind">⚠ 死角でいちども見えなかった</span>';
-    h+='<button class="chip" data-act="seek" data-li="'+p.li+'">'+dotHTML(p)+'<span class="nm">'+PT[p.type].name+'<small>'+p.tpl.place+'</small></span>'+st;
+    var you=p.seen?(p.picked?'<span class="st pick ok">⭕ えらべた</span>':'<span class="st none">見のがした</span>'):(p.picked?'<span class="st none">えらんだけど 見えないはず</span>':'');
+    h+='<button class="chip" data-act="seek" data-li="'+p.li+'">'+dotHTML(p)+'<span class="nm">'+candName(p)+'<small>'+p.tpl.place+'</small></span>'+st+you;
     if(!p.seen) h+='<span class="why">'+p.tpl.blind+'</span>';
     h+='</button>';
   });
   h+='</div>';
+  if(wrong.length){
+    h+='<div class="card"><h3>❌ この人たちは いなかったよ</h3>';
+    wrong.forEach(function(c){ h+='<div class="chip ghost"><img src="'+thumbURL(c.type,c.ci)+'" alt=""><span class="nm">'+candName(c)+'<small>'+c.tpl.card+'</small></span></div>'; });
+    h+='</div>';
+  }
   h+='<div class="card"><h3>✨ おぼえておこう</h3><ul class="sum">';
   h+='<li>車の<b>すぐ前・すぐよこ・すぐ後ろ</b>は、運転手から見えないことが多いよ。</li>';
   h+='<li><b>しゃがんだ子</b>や<b>背の低い子</b>は とくに かくれやすい。</li>';
@@ -73,14 +101,17 @@ function replayPanel(){
 }
 var panelKey='';
 function renderPanel(){
-  var key=S.phase+':'+S.carKey+':'+S.showMap; if(key===panelKey) return; panelKey=key;
+  var key=S.phase+':'+S.carKey+':'+S.showMap+':'+S.answered; if(key===panelKey) return; panelKey=key;
   panel.innerHTML=(S.phase==='select')?selectPanel():(S.phase==='replay')?replayPanel():'';
   panel.scrollTop=0;
 }
 function renderQuiz(){
-  var h='<div class="qcard"><p class="qtitle">❓ 人は 何人 いましたか？</p><p class="hint">運転席から見えた人を 思い出して えらんでね。</p><div class="nums">';
-  for(var i=0;i<=10;i++) h+='<button data-n="'+i+'"'+(S.pending===i?' class="on"':'')+'>'+i+'</button>';
-  h+='</div><button class="go" data-act="answer"'+(S.pending===null?' disabled':'')+'>こたえる！</button></div>';
+  var n=S.cands.filter(function(c){return c.picked;}).length;
+  var h='<div class="qcard"><p class="qtitle">👀 運転席から 見えた人は だれ？</p><p class="hint">見えた人を ぜんぶ タップしてね（いなかった人も まざっているよ）。</p><div class="cands">';
+  S.cands.forEach(function(c,i){
+    h+='<button class="cand'+(c.picked?' on':'')+'" data-ci="'+i+'"><img src="'+thumbURL(c.type,c.ci)+'" alt=""><b>'+candName(c)+'</b><small>'+c.tpl.card+'</small></button>';
+  });
+  h+='</div><button class="go" data-act="answer">こたえる！（'+n+'人 えらんだ）</button></div>';
   $('#quizBox').innerHTML=h;
 }
 function renderOverlays(){
