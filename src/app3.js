@@ -115,7 +115,7 @@ function carSheet(){
     +'<li>🪑 <b>運転席の画面</b>と <b>3つのミラー</b>に その子が うつるか、たしかめよう。</li>'
     +'<li>🟦 運転席から <b>見える</b>と思う タイルを <b>タップ</b>して えらぼう（なぞると まとめて えらべるよ）。</li>'
     +'<li>✅ <b>答え合わせ！</b> 合っていた タイルには ○ がつくよ。</li></ol>'
-    +'<p class="hint">頭と胸の りょうほうが、フロントガラスか ミラーに うつったら「見える」だよ。</p></div>';
+    +'<p class="hint">頭<b>または</b>胸の どちらかが、フロントガラスか ミラーに うつったら「見える」だよ。</p></div>';
   h+='<button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で はじめる！</button></div>';
   return h;
 }

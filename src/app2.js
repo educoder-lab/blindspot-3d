@@ -33,7 +33,7 @@ var tileRoot=new T.Group(); topOnly.add(tileRoot);
 var tileGeo=new T.PlaneGeometry(TILE-0.06,TILE-0.06);
 var G=null;
 var _hp=new T.Vector3(), _cp=new T.Vector3();
-function seenBy(view){ return ptVisible(view,_hp)&&ptVisible(view,_cp); }
+function seenBy(view){ return ptVisible(view,_hp)||ptVisible(view,_cp); }
 /* Which view shows a 1st grader standing at (x,z): 'front' | 'side' | 'room' | '' (blind). */
 function viewAt(x,z){
   var def=PT.g1, V_=car.views;
