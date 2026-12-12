@@ -28,19 +28,26 @@ function reveal(){
   S.phase='reveal'; S.showResult=true; computeMap(); paintTiles(); S.dirty=true;
 }
 function toSummary(){ S.phase='summary'; S.dirty=true; }
+function startLab(){
+  S.phase='lab';
+  setProbeTile(nearestTile(-car.P.W/2-1.6,-car.P.L/2-2.2),true);
+  paintTiles();
+  if(!S.labHinted){ S.labHinted=true; toast('オレンジの子を ドラッグして 死角を ためしてみよう！'); }
+  S.dirty=true;
+}
 
 /* ---------- input: drag child on top-down pane only ---------- */
 var gest=null;
 function panePoint(e){ var r=topPane.getBoundingClientRect(); return topToWorld(e.clientX-r.left,e.clientY-r.top); }
 function nearProbe(p){ return Math.hypot(p.x-probe.g.position.x,p.z-probe.g.position.z)<0.62; }
 topPane.addEventListener('pointerdown',function(e){
-  if(gest||(S.phase!=='check'&&S.phase!=='reveal')) return;
+  if(gest||(S.phase!=='lab'&&S.phase!=='reveal')) return;
   e.preventDefault(); try{topPane.setPointerCapture(e.pointerId);}catch(_){}
   if(nearProbe(panePoint(e))){ gest={id:e.pointerId,mode:'drag'}; topPane.style.cursor='grabbing'; }
 });
 topPane.addEventListener('pointermove',function(e){
   if(!gest){
-    if(S.phase==='check'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':'default';
+    if(S.phase==='lab'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':'default';
     return;
   }
   if(e.pointerId!==gest.id||gest.mode!=='drag') return;
@@ -57,6 +64,8 @@ document.addEventListener('click',function(e){
   var act=b.getAttribute('data-act');
   if(act==='car'){ setCar(b.getAttribute('data-k')); paintTiles(); }
   else if(act==='start') startChecks();
+  else if(act==='lab') startLab();
+  else if(act==='quiz') startChecks();
   else if(act==='retry'){ startChecks(); }
   else if(act==='hideResult') S.showResult=false;
   else if(act==='showResult') S.showResult=true;
@@ -90,9 +99,11 @@ function frame(now){
   renderer.setClearColor(CLEAR); renderer.clear();
 
   var tr=paneRect(topPane,cr);
+  var showChildDrv=childInDriverView();
   if(tr.w>8&&tr.h>8){
     fitTop(tr.w,tr.h);
     topOnly.visible=true; mapPlane.visible=S.phase==='reveal'; car.driver.visible=true;
+    probe.g.visible=true;
     drawTo(tr); renderer.setClearColor(0x8a9098); renderer.clear(); renderer.render(scene,topCam);
   }
   topOnly.visible=false; car.driver.visible=false;
@@ -100,6 +111,7 @@ function frame(now){
   var fr=paneRect(fvBox,cr);
   if(fr.w>8&&fr.h>8&&!(S.phase==='reveal'&&S.showResult)){
     placeDriverCam(fr.w,fr.h);
+    probe.g.visible=showChildDrv;
     drawTo(fr); renderer.setClearColor(0xbfe3ff); renderer.clear(); renderer.render(scene,drvCam);
     car.housings.forEach(function(h){h.visible=false;});
     ['left','room','right'].forEach(function(k){
@@ -108,17 +120,19 @@ function frame(now){
       var rt=getRT(k,Math.round(mr.w*DPR),Math.round(mr.h*DPR));
       mirCam.fov=v.vf; mirCam.aspect=v.tx/Math.tan(v.vf/2*D2R); mirCam.updateProjectionMatrix();
       mirCam.position.copy(v.pos); mirCam.quaternion.copy(v.q);
+      probe.g.visible=showChildDrv;
       renderer.setRenderTarget(rt); renderer.setScissorTest(false); renderer.setClearColor(0xbfe3ff); renderer.clear(); renderer.render(scene,mirCam);
       qMat.map=rt.texture; qMat.needsUpdate=true;
       renderer.setRenderTarget(null); drawTo(mr); renderer.clear(); renderer.render(qScene,qCam);
     });
     car.housings.forEach(function(h){h.visible=true;});
+    probe.g.visible=true;
   }
   renderer.setScissorTest(false); renderer.setViewport(0,0,W,H);
   topOnly.visible=true;
 }
-window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startChecks:startChecks,reveal:reveal,toSummary:toSummary,
-  setProbeTile:setProbeTile,pickTier:pickTier,scoreChecks:scoreChecks,visibilityTier:visibilityTier,topToWorld:topToWorld,topFit:function(){return topFit;}};
+window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startChecks:startChecks,startLab:startLab,reveal:reveal,toSummary:toSummary,
+  setProbeTile:setProbeTile,pickTier:pickTier,scoreChecks:scoreChecks,visibilityTier:visibilityTier,childInDriverView:childInDriverView,topToWorld:topToWorld,topFit:function(){return topFit;}};
 
 /* ---------- boot ---------- */
 setCar('kei');

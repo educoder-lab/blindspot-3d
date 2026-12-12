@@ -23,8 +23,8 @@ function buildLot(){
 buildLot();
 
 /* ---------- state ---------- */
-var S={phase:'car',carKey:'kei',results:{},showResult:true,checkI:0,answers:[],checks:[],dirty:true,redraw:true};
-var TIER={clear:'よく見える',partial:'体の一部だけ見える',blind:'見えない'};
+var S={phase:'car',carKey:'kei',results:{},showResult:true,checkI:0,answers:[],checks:[],labHinted:false,dirty:true,redraw:true};
+var TIER={clear:'よく見える',partial:'頭または胴が隠れて見える',blind:'見えない'};
 var CAR_ORDER=['kei','van','truck'];
 var topOnly=new T.Group(); scene.add(topOnly);
 
@@ -36,7 +36,7 @@ var G=null;
 var _hp=new T.Vector3(), _cp=new T.Vector3();
 function seenBy(view){ return ptVisible(view,_hp)||ptVisible(view,_cp); }
 function visibilityTier(x,z){
-  var def=PT.g1, V_=car.views, clear=false, any=false, i, k, v;
+  var def=PT.g1, V_=car.views, clear=false, any=false, headAny=false, chestAny=false, i, k, v;
   for(k in V_){
     v=V_[k]; if(!v||v.disabled) continue;
     var headOk=false, chestOk=false;
@@ -45,14 +45,16 @@ function visibilityTier(x,z){
       _hp.set(x+p[0],p[1],z+p[2]);
       if(ptVisible(v,_hp)) any=true;
     }
-    _hp.set(x+def.head[0],def.head[1],z+def.head[2]); headOk=ptVisible(v,_hp);
-    _hp.set(x+def.chest[0],def.chest[1],z+def.chest[2]); chestOk=ptVisible(v,_hp);
+    _hp.set(x+def.head[0],def.head[1],z+def.head[2]); headOk=ptVisible(v,_hp); if(headOk) headAny=true;
+    _hp.set(x+def.chest[0],def.chest[1],z+def.chest[2]); chestOk=ptVisible(v,_hp); if(chestOk) chestAny=true;
     if(headOk&&chestOk) clear=true;
   }
   if(clear) return 'clear';
-  if(any) return 'partial';
-  return 'blind';
+  if(!any) return 'blind';
+  /* うつるが頭・胴を同時には見られない（少なくともどちらかが隠れる） */
+  return 'partial';
 }
+function childInDriverView(){ return S.phase==='lab'||(S.phase==='reveal'&&!S.showResult); }
 /* Map channel colour: head/chest OR (legacy) */
 function viewAt(x,z){
   var tier=visibilityTier(x,z);
@@ -64,32 +66,51 @@ function viewAt(x,z){
   if(seenBy(V_.room)) return 'room';
   return 'side';
 }
-var CHECK_RC={
+/* 各か所の候補タイル（上から優先）。見えない・頭/胴隠れを多めに、よく見えるは最大1か所 */
+var CHECK_SPECS={
   kei:[
-    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
-    {r:6,c:0,label:'左のすぐよこ'},
-    {r:2,c:0,label:'左のななめ前'},
-    {r:9,c:2,label:'すぐ後ろ'},
-    {r:4,c:0,label:'車の左すぐ（近いところ）'},
-    {r:8,c:4,label:'右のうしろ寄り'}
+    {label:'すぐ前（ボンネットの前）',cands:[[0,2],[0,1],[0,3]]},
+    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
+    {label:'左のななめ前',cands:[[3,0],[4,0],[2,0]]},
+    {label:'すぐ後ろ',cands:[[9,2],[9,1],[8,2]]},
+    {label:'車の左すぐ（近いところ）',cands:[[4,0],[3,0],[5,0]]},
+    {label:'右のうしろ寄り',cands:[[6,2],[8,4],[7,4],[8,3]]}
   ],
   van:[
-    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
-    {r:6,c:0,label:'左のすぐよこ'},
-    {r:2,c:0,label:'左のななめ前'},
-    {r:9,c:2,label:'すぐ後ろ'},
-    {r:4,c:0,label:'車の左すぐ（近いところ）'},
-    {r:8,c:4,label:'右のうしろ寄り'}
+    {label:'すぐ前（ボンネットの前）',cands:[[0,2],[0,1],[1,2]]},
+    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
+    {label:'左のななめ前',cands:[[3,0],[3,1],[2,0],[2,3]]},
+    {label:'すぐ後ろ',cands:[[9,2],[9,1],[8,2]]},
+    {label:'車の左すぐ（近いところ）',cands:[[4,0],[5,0],[3,0]]},
+    {label:'右のうしろ寄り',cands:[[7,2],[8,4],[7,4],[3,3]]}
   ],
   truck:[
-    {r:0,c:3,label:'すぐ前（ボンネットの前）'},
-    {r:6,c:0,label:'左のすぐよこ'},
-    {r:2,c:0,label:'左のななめ前'},
-    {r:10,c:3,label:'すぐ後ろ'},
-    {r:4,c:0,label:'車の左すぐ（近いところ）'},
-    {r:9,c:6,label:'右のうしろ寄り'}
+    {label:'すぐ前（ボンネットの前）',cands:[[0,3],[0,2],[0,4],[0,6]]},
+    {label:'左のすぐよこ',cands:[[6,0],[5,0],[4,0]]},
+    {label:'左のななめ前',cands:[[2,0],[2,1],[3,0],[2,2]]},
+    {label:'すぐ後ろ',cands:[[10,3],[10,2],[9,3],[10,4]]},
+    {label:'車の左すぐ（近いところ）',cands:[[4,0],[5,0],[3,0]]},
+    {label:'右のうしろ寄り',cands:[[9,6],[9,0],[6,5],[6,1]]}
   ]
 };
+function tierScore(tier,clearUsed){
+  if(tier==='blind') return 30;
+  if(tier==='partial') return 22;
+  return clearUsed?2:8;
+}
+function pickCheckTile(cands,usedKeys,clearUsed){
+  var best=null, bestSc=-1;
+  cands.forEach(function(rc){
+    var r=rc[0],c=rc[1], key=r+','+c;
+    if(usedKeys[key]) return;
+    var t=G.tiles[r*G.cols+c];
+    if(!t||t.under) return;
+    var tier=visibilityTier(t.x,t.z);
+    var sc=tierScore(tier,clearUsed);
+    if(sc>bestSc){ bestSc=sc; best={tile:t,tier:tier}; }
+  });
+  return best;
+}
 function buildTiles(){
   while(tileRoot.children.length) tileRoot.remove(tileRoot.children[0]);
   var P=car.P, fp=car.fp;
@@ -118,10 +139,17 @@ function nearestTile(x,z){
   return best;
 }
 function buildChecks(){
-  var specs=CHECK_RC[car.key]||CHECK_RC.kei;
+  var specs=CHECK_SPECS[car.key]||CHECK_SPECS.kei;
+  var usedKeys={}, clearN=0;
   S.checks=specs.map(function(s,idx){
-    var t=G.tiles[s.r*G.cols+s.c];
-    return {idx:idx,label:s.label,tile:t,tier:t&&!t.under?visibilityTier(t.x,t.z):'blind'};
+    var picked=pickCheckTile(s.cands,usedKeys,clearN>=1);
+    if(!picked){
+      var rc=s.cands[0], t=G.tiles[rc[0]*G.cols+rc[1]];
+      picked={tile:t,tier:t&&!t.under?visibilityTier(t.x,t.z):'blind'};
+    }
+    if(picked.tile) usedKeys[picked.tile.r+','+picked.tile.c]=true;
+    if(picked.tier==='clear') clearN++;
+    return {idx:idx,label:s.label,tile:picked.tile,tier:picked.tier};
   });
 }
 function currentCheck(){ return S.checks[S.checkI]||null; }
@@ -150,6 +178,7 @@ function paintTiles(){
   G.tiles.forEach(function(t){ if(t.mesh) t.mesh.material=TILE_MAT.none; });
   var ch=currentCheck();
   if((S.phase==='check'||S.phase==='reveal')&&ch&&ch.tile&&ch.tile.mesh) tileHi.position.set(ch.tile.x,0.03,ch.tile.z);
+  else if(S.phase==='lab'&&probe.tile) tileHi.position.set(probe.tile.x,0.03,probe.tile.z);
   if(S.phase==='reveal'){
     var res=S.results[S.carKey];
     if(res&&res.rows) S.checks.forEach(function(c,i){
