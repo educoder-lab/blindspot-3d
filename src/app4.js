@@ -1,54 +1,63 @@
 
 /* ---------- phases ---------- */
 function toCar(key){
-  S.phase='car';
+  S.phase='car'; S.checkI=0; S.answers=[];
   setCar(key||nextCar()||S.carKey);
   paintTiles(); S.dirty=true;
 }
-function startPick(keep){
-  if(!keep){ G.tiles.forEach(function(t){ t.sel=false; }); setProbeTile(startTile(),true); }
-  S.phase='pick'; paintTiles(); S.dirty=true;
-  if(!keep&&!S.hinted){ S.hinted=true; toast('オレンジの 子を ドラッグしてみよう！'); }
+function startChecks(){
+  S.checkI=0; S.answers=[]; S.phase='check';
+  buildChecks();
+  var ch=currentCheck();
+  if(ch&&ch.tile) setProbeTile(ch.tile,true);
+  paintTiles(); S.dirty=true;
+}
+function pickTier(tier){
+  if(S.phase!=='check'||!currentCheck()) return;
+  S.answers[S.checkI]=tier;
+  S.checkI++;
+  if(S.checkI>=S.checks.length) reveal();
+  else{
+    var ch=currentCheck();
+    if(ch&&ch.tile) setProbeTile(ch.tile,true);
+    paintTiles(); S.dirty=true;
+  }
 }
 function reveal(){
-  S.results[S.carKey]=scoreStage();
-  S.phase='reveal'; S.showResult=true; paintTiles(); S.dirty=true;
+  S.results[S.carKey]=scoreChecks();
+  S.phase='reveal'; S.showResult=true; computeMap(); paintTiles(); S.dirty=true;
 }
 function toSummary(){ S.phase='summary'; S.dirty=true; }
 
-/* ---------- input on the top-down pane: drag the child, tap/swipe tiles ---------- */
+/* ---------- input: drag child on top-down pane only ---------- */
 var gest=null;
 function panePoint(e){ var r=topPane.getBoundingClientRect(); return topToWorld(e.clientX-r.left,e.clientY-r.top); }
 function nearProbe(p){ return Math.hypot(p.x-probe.g.position.x,p.z-probe.g.position.z)<0.62; }
 topPane.addEventListener('pointerdown',function(e){
-  if(gest||(S.phase!=='pick'&&S.phase!=='reveal')) return;
+  if(gest||(S.phase!=='check'&&S.phase!=='reveal')) return;
   e.preventDefault(); try{topPane.setPointerCapture(e.pointerId);}catch(_){}
-  var p=panePoint(e);
-  if(nearProbe(p)){ gest={id:e.pointerId,mode:'drag'}; topPane.style.cursor='grabbing'; return; }
-  if(S.phase!=='pick') return;
-  var t=tileAt(p.x,p.z); if(!t||t.under) return;
-  gest={id:e.pointerId,mode:'paint',val:!t.sel};
-  setSel(t,gest.val); updateCount();
+  if(nearProbe(panePoint(e))){ gest={id:e.pointerId,mode:'drag'}; topPane.style.cursor='grabbing'; }
 });
 topPane.addEventListener('pointermove',function(e){
-  if(!gest){ if(S.phase==='pick'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':(S.phase==='pick'?'pointer':'default'); return; }
-  if(e.pointerId!==gest.id) return;
-  var p=panePoint(e);
-  if(gest.mode==='drag') setProbeTile(nearestTile(p.x,p.z));
-  else { var t=tileAt(p.x,p.z); if(t&&!t.under){ setSel(t,gest.val); updateCount(); } }
+  if(!gest){
+    if(S.phase==='check'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':'default';
+    return;
+  }
+  if(e.pointerId!==gest.id||gest.mode!=='drag') return;
+  setProbeTile(nearestTile(panePoint(e).x,panePoint(e).z));
 });
 function endPtr(e){ if(gest&&e.pointerId===gest.id){ gest=null; topPane.style.cursor=''; } }
 topPane.addEventListener('pointerup',endPtr); topPane.addEventListener('pointercancel',endPtr);
 topPane.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 
 document.addEventListener('click',function(e){
+  var tierB=e.target.closest('[data-tier]');
+  if(tierB){ pickTier(tierB.getAttribute('data-tier')); S.dirty=true; return; }
   var b=e.target.closest('[data-act]'); if(!b) return;
   var act=b.getAttribute('data-act');
   if(act==='car'){ setCar(b.getAttribute('data-k')); paintTiles(); }
-  else if(act==='start') startPick(false);
-  else if(act==='clear'){ G.tiles.forEach(function(t){ setSel(t,false); }); updateCount(); }
-  else if(act==='answer') reveal();
-  else if(act==='retry'){ startPick(true); }
+  else if(act==='start') startChecks();
+  else if(act==='retry'){ startChecks(); }
   else if(act==='hideResult') S.showResult=false;
   else if(act==='showResult') S.showResult=true;
   else if(act==='next'){ if(nextCar()) toCar(nextCar()); else toSummary(); }
@@ -108,8 +117,8 @@ function frame(now){
   renderer.setScissorTest(false); renderer.setViewport(0,0,W,H);
   topOnly.visible=true;
 }
-window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startPick:startPick,reveal:reveal,toSummary:toSummary,
-  setProbeTile:setProbeTile,tileAt:tileAt,setSel:setSel,scoreStage:scoreStage,topToWorld:topToWorld,topFit:function(){return topFit;}};
+window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startChecks:startChecks,reveal:reveal,toSummary:toSummary,
+  setProbeTile:setProbeTile,pickTier:pickTier,scoreChecks:scoreChecks,visibilityTier:visibilityTier,topToWorld:topToWorld,topFit:function(){return topFit;}};
 
 /* ---------- boot ---------- */
 setCar('kei');

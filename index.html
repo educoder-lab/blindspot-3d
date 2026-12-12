@@ -36,6 +36,15 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #bar .msg{flex:1 1 260px;font-size:15px;line-height:1.45}
 #bar .cnt{font-size:15px;font-weight:700;white-space:nowrap}
 #bar .cnt b{font-size:22px;color:#1565c0}
+#bar .choices{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 320px}
+#bar .choice{flex:1 1 140px;font-size:14px;line-height:1.3;padding:8px 10px;min-height:52px}
+#bar .choice.c-clear{background:#e3f2fd;border:2px solid #1565c0}
+#bar .choice.c-part{background:#fff8e1;border:2px solid #f9a825}
+#bar .choice.c-blind{background:#f5f5f5;border:2px solid #78909c}
+.k.kn{color:#f57f17;border:3px solid #fbc02d;border-radius:50%}
+.chklist{margin:8px 0;padding-left:0;list-style:none;font-size:14px;line-height:1.55}
+.chklist li{margin:4px 0;padding:4px 6px;border-radius:8px;background:#f7f9fc}
+.chklist li.danger{background:#ffebee}.chklist li.near{background:#fff8e1}
 .warn{color:#b3141b;font-weight:800}
 .hint{font-size:13.5px;color:#4a5c70;line-height:1.55}
 
@@ -99,7 +108,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 <div id="app" class="ph-car">
 <header id="top">
   <h1>🚗 車の死角（しかく）たいけん</h1>
-  <ol id="steps"><li data-ph="car">① 車をえらぶ</li><li data-ph="pick">② たしかめて えらぶ</li><li data-ph="reveal">③ 答え合わせ</li><li data-ph="summary">④ まとめ</li></ol>
+  <ol id="steps"><li data-ph="car">① 車をえらぶ</li><li data-ph="check">② たしかめて答える</li><li data-ph="reveal">③ 答え合わせ</li><li data-ph="summary">④ まとめ</li></ol>
 </header>
 <main>
   <section id="stage">
@@ -223,7 +232,18 @@ function buildStand(shirt,s,hat,pack){
   g.scale.setScalar(s);
   return g;
 }
-var PT={g1:{name:'1年生',head:[0,1.05,0],chest:[0,0.83,0]}};
+var PT={g1:{
+  name:'1年生',
+  head:[0,1.05,0],
+  chest:[0,0.83,0],
+  bodyPts:[
+    [0,1.05,0],[0,0.83,0],
+    [-0.21,0.94,0],[0.21,0.94,0],
+    [0,0.55,0],
+    [-0.08,0.05,0.12],[0.08,0.05,0.12],
+    [0,0.92,-0.18]
+  ]
+}};
 function buildChild(){ return buildStand(0xff6d2e,1.15/1.45,true,0xc62828); }
 
 /* ---------- cars ---------- */
@@ -349,7 +369,8 @@ function buildLot(){
 buildLot();
 
 /* ---------- state ---------- */
-var S={phase:'car',carKey:'kei',results:{},showResult:true,dirty:true,redraw:true};
+var S={phase:'car',carKey:'kei',results:{},showResult:true,checkI:0,answers:[],checks:[],dirty:true,redraw:true};
+var TIER={clear:'よく見える',partial:'体の一部だけ見える',blind:'見えない'};
 var CAR_ORDER=['kei','van','truck'];
 var topOnly=new T.Group(); scene.add(topOnly);
 
@@ -360,15 +381,61 @@ var tileGeo=new T.PlaneGeometry(TILE-0.06,TILE-0.06);
 var G=null;
 var _hp=new T.Vector3(), _cp=new T.Vector3();
 function seenBy(view){ return ptVisible(view,_hp)||ptVisible(view,_cp); }
-/* Which view shows a 1st grader standing at (x,z): 'front' | 'side' | 'room' | '' (blind). */
+function visibilityTier(x,z){
+  var def=PT.g1, V_=car.views, clear=false, any=false, i, k, v;
+  for(k in V_){
+    v=V_[k]; if(!v||v.disabled) continue;
+    var headOk=false, chestOk=false;
+    for(i=0;i<def.bodyPts.length;i++){
+      var p=def.bodyPts[i];
+      _hp.set(x+p[0],p[1],z+p[2]);
+      if(ptVisible(v,_hp)) any=true;
+    }
+    _hp.set(x+def.head[0],def.head[1],z+def.head[2]); headOk=ptVisible(v,_hp);
+    _hp.set(x+def.chest[0],def.chest[1],z+def.chest[2]); chestOk=ptVisible(v,_hp);
+    if(headOk&&chestOk) clear=true;
+  }
+  if(clear) return 'clear';
+  if(any) return 'partial';
+  return 'blind';
+}
+/* Map channel colour: head/chest OR (legacy) */
 function viewAt(x,z){
+  var tier=visibilityTier(x,z);
+  if(tier==='blind') return '';
   var def=PT.g1, V_=car.views;
   _hp.set(x+def.head[0],def.head[1],z+def.head[2]); _cp.set(x+def.chest[0],def.chest[1],z+def.chest[2]);
   if(seenBy(V_.front)) return 'front';
   if(seenBy(V_.left)||seenBy(V_.right)) return 'side';
   if(seenBy(V_.room)) return 'room';
-  return '';
+  return 'side';
 }
+var CHECK_RC={
+  kei:[
+    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
+    {r:6,c:0,label:'左のすぐよこ'},
+    {r:2,c:0,label:'左のななめ前'},
+    {r:9,c:2,label:'すぐ後ろ'},
+    {r:4,c:0,label:'車の左すぐ（近いところ）'},
+    {r:8,c:4,label:'右のうしろ寄り'}
+  ],
+  van:[
+    {r:0,c:2,label:'すぐ前（ボンネットの前）'},
+    {r:6,c:0,label:'左のすぐよこ'},
+    {r:2,c:0,label:'左のななめ前'},
+    {r:9,c:2,label:'すぐ後ろ'},
+    {r:4,c:0,label:'車の左すぐ（近いところ）'},
+    {r:8,c:4,label:'右のうしろ寄り'}
+  ],
+  truck:[
+    {r:0,c:3,label:'すぐ前（ボンネットの前）'},
+    {r:6,c:0,label:'左のすぐよこ'},
+    {r:2,c:0,label:'左のななめ前'},
+    {r:10,c:3,label:'すぐ後ろ'},
+    {r:4,c:0,label:'車の左すぐ（近いところ）'},
+    {r:9,c:6,label:'右のうしろ寄り'}
+  ]
+};
 function buildTiles(){
   while(tileRoot.children.length) tileRoot.remove(tileRoot.children[0]);
   var P=car.P, fp=car.fp;
@@ -377,9 +444,8 @@ function buildTiles(){
   var tiles=[];
   for(var r=0;r<rows;r++) for(var c=0;c<cols;c++){
     var x=x0+(c+0.5)*TILE, z=z0+(r+0.5)*TILE;
-    var t={i:tiles.length,r:r,c:c,x:x,z:z,under:x>fp.x0&&x<fp.x1&&z>fp.z0&&z<fp.z1,via:'',vis:false,sel:false,mesh:null};
+    var t={i:tiles.length,r:r,c:c,x:x,z:z,under:x>fp.x0&&x<fp.x1&&z>fp.z0&&z<fp.z1,mesh:null};
     if(!t.under){
-      t.via=viewAt(x,z); t.vis=!!t.via;
       t.mesh=new T.Mesh(tileGeo,TILE_MAT.none); t.mesh.rotation.x=-Math.PI/2; t.mesh.position.set(x,0.02,z); t.mesh.renderOrder=6;
       tileRoot.add(t.mesh);
     }
@@ -397,22 +463,48 @@ function nearestTile(x,z){
   G.tiles.forEach(function(t){ if(t.under) return; var d=(t.x-x)*(t.x-x)+(t.z-z)*(t.z-z); if(d<bd){ bd=d; best=t; } });
   return best;
 }
-function tileKind(t){
-  if(S.phase==='reveal') return t.sel===t.vis?'ok':(t.sel?'danger':'miss');
-  return t.sel?'sel':'none';
-}
-function paintTiles(){ G.tiles.forEach(function(t){ if(t.mesh) t.mesh.material=TILE_MAT[tileKind(t)]; }); S.redraw=true; }
-function setSel(t,v){ if(!t||t.under||t.sel===v) return; t.sel=v; t.mesh.material=TILE_MAT[tileKind(t)]; S.redraw=true; }
-function selCount(){ var n=0; G.tiles.forEach(function(t){ if(t.sel&&!t.under) n++; }); return n; }
-function scoreStage(){
-  var s={n:0,ok:0,danger:0,miss:0,blind:0,sel:0};
-  G.tiles.forEach(function(t){
-    if(t.under) return;
-    s.n++; if(!t.vis) s.blind++; if(t.sel) s.sel++;
-    if(t.sel===t.vis) s.ok++; else if(t.sel) s.danger++; else s.miss++;
+function buildChecks(){
+  var specs=CHECK_RC[car.key]||CHECK_RC.kei;
+  S.checks=specs.map(function(s,idx){
+    var t=G.tiles[s.r*G.cols+s.c];
+    return {idx:idx,label:s.label,tile:t,tier:t&&!t.under?visibilityTier(t.x,t.z):'blind'};
   });
-  s.area=s.blind*TILE*TILE;
+}
+function currentCheck(){ return S.checks[S.checkI]||null; }
+function blindCount(){ var n=0; G.tiles.forEach(function(t){ if(!t.under&&visibilityTier(t.x,t.z)==='blind') n++; }); return n; }
+function gradeAnswer(user,truth){
+  if(user===truth) return 'exact';
+  if((user==='clear'&&truth==='partial')||(user==='partial'&&truth==='clear')) return 'near';
+  if(truth==='blind'&&(user==='clear'||user==='partial')) return 'danger';
+  return 'miss';
+}
+function scoreChecks(){
+  var rows=S.checks.map(function(ch,i){
+    var user=S.answers[i]||'blind', truth=ch.tier, grade=gradeAnswer(user,truth);
+    return {label:ch.label,user:user,truth:truth,grade:grade};
+  });
+  var s={n:rows.length,ok:0,near:0,danger:0,miss:0,rows:rows};
+  rows.forEach(function(r){
+    if(r.grade==='exact') s.ok++; else if(r.grade==='near') s.near++;
+    else if(r.grade==='danger') s.danger++; else s.miss++;
+  });
+  s.blind=blindCount(); s.area=s.blind*TILE*TILE;
   return s;
+}
+function paintTiles(){
+  if(!G) return;
+  G.tiles.forEach(function(t){ if(t.mesh) t.mesh.material=TILE_MAT.none; });
+  var ch=currentCheck();
+  if((S.phase==='check'||S.phase==='reveal')&&ch&&ch.tile&&ch.tile.mesh) tileHi.position.set(ch.tile.x,0.03,ch.tile.z);
+  if(S.phase==='reveal'){
+    var res=S.results[S.carKey];
+    if(res&&res.rows) S.checks.forEach(function(c,i){
+      if(!c.tile||!c.tile.mesh) return;
+      var g=res.rows[i].grade;
+      c.tile.mesh.material=TILE_MAT[g==='exact'?'ok':(g==='near'?'near':(g==='danger'?'danger':'miss'))];
+    });
+  }
+  S.redraw=true;
 }
 
 /* ---------- reveal map (smooth 4-colour map under the tiles) ---------- */
@@ -456,13 +548,12 @@ function stepProbe(dt){
   p.x+=dx*k; p.z+=dz*k; probeMark.position.set(p.x,0.05,p.z); faceCar();
   return true;
 }
-function startTile(){ return nearestTile(-car.P.W/2-1.6,-car.P.L/2-2.2); }
-
 function setCar(key){
   if(car) carRoot.remove(car.group);
   car=buildCar(key); S.carKey=key; carRoot.add(car.group);
-  rebuildOcc(); buildTiles(); computeMap();
-  setProbeTile(startTile(),true);
+  rebuildOcc(); buildTiles(); buildChecks(); computeMap();
+  var t=S.checks[0]&&S.checks[0].tile;
+  setProbeTile(t||nearestTile(-car.P.W/2-1.6,-car.P.L/2-2.2),true);
   layoutMirrors(); S.dirty=true; S.redraw=true;
 }
 
@@ -545,6 +636,10 @@ var TILE_DRAW={
   miss:function(x){
     x.strokeStyle='#ef6c00'; x.lineWidth=8; x.setLineDash([14,9]); x.strokeRect(6,6,116,116); x.setLineDash([]);
     cross(x,22,'#ef6c00',10);
+  },
+  near:function(x){
+    x.fillStyle='rgba(255,193,7,0.35)'; x.fillRect(0,0,128,128); x.strokeStyle='#f9a825'; x.lineWidth=8; x.strokeRect(6,6,116,116);
+    x.fillStyle='#f57f17'; x.font='bold 48px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('△',64,68);
   }
 };
 var TILE_MAT={};
@@ -570,20 +665,21 @@ var topPane=$('#topPane'), fvBox=$('#fv');
 function shortName(k){ return CARS[k].name.split('（')[0]; }
 function nextCar(){ for(var i=0;i<CAR_ORDER.length;i++) if(!S.results[CAR_ORDER[i]]) return CAR_ORDER[i]; return null; }
 function pct(s){ return Math.round(s.ok/s.n*100); }
+function tierLabel(t){ return TIER[t]||t; }
+function gradeMark(g){ return g==='exact'?'○':(g==='near'?'△':(g==='danger'?'✕':'◯')); }
 function carSheet(){
   var h='<div class="sheetCard"><h2>① 車をえらぼう</h2><div class="cars">';
   CAR_ORDER.forEach(function(k){
     var c=CARS[k], r=S.results[k];
     h+='<button class="carbtn'+(k===S.carKey?' on':'')+'" data-act="car" data-k="'+k+'"><b>'+c.emoji+'</b>'+shortName(k)
-      +'<small>'+(r?'✓ '+r.n+'枚中 '+r.ok+'枚 正解':'まだ')+'</small></button>';
+      +'<small>'+(r?'✓ '+r.ok+'/'+r.n+' ぴったり':'まだ')+'</small></button>';
   });
   h+='</div><p class="hint">'+CARS[S.carKey].note+'。ハンドルは右（日本の車）だよ。</p>';
   h+='<div class="how"><h3>あそびかた</h3><ol>'
-    +'<li>🧒 オレンジの 1年生（115cm）を <b>ドラッグ</b>して、車のまわりの タイルに 立たせよう。</li>'
-    +'<li>🪑 <b>運転席の画面</b>と <b>3つのミラー</b>に その子が うつるか、たしかめよう。</li>'
-    +'<li>🟦 運転席から <b>見える</b>と思う タイルを <b>タップ</b>して えらぼう（なぞると まとめて えらべるよ）。</li>'
-    +'<li>✅ <b>答え合わせ！</b> 合っていた タイルには ○ がつくよ。</li></ol>'
-    +'<p class="hint">頭<b>または</b>胸の どちらかが、フロントガラスか ミラーに うつったら「見える」だよ。</p></div>';
+    +'<li>🧒 <b>6か所</b>に 順番に 子を 立てる（ドラッグしても OK）。</li>'
+    +'<li>🪑 <b>運転席</b>と <b>3つのミラー</b>で、どう見えるか たしかめる。</li>'
+    +'<li>「<b>よく見える</b>」「<b>体の一部だけ見える</b>」「<b>見えない</b>」の どれかを えらぶ。</li>'
+    +'<li>✅ 6か所終わったら <b>答え合わせ</b>。あとで 死角マップも 見られるよ。</li></ol></div>';
   h+='<button class="go" data-act="start">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'で はじめる！</button></div>';
   return h;
 }
@@ -595,7 +691,7 @@ function summarySheet(){
     var r=S.results[k];
     h+='<tr><td class="cn">'+CARS[k].emoji+' '+shortName(k)+'</td>';
     if(!r){ h+='<td colspan="2" class="hint">まだ やっていないよ</td></tr>'; return; }
-    h+='<td><div class="hbar"><i class="okb" style="width:'+pct(r)+'%"></i></div><small>'+r.n+'枚中 '+r.ok+'枚（'+pct(r)+'%）'+(r.danger?' ／ <b class="warn">あぶない まちがい '+r.danger+'枚</b>':'')+'</small></td>';
+    h+='<td><div class="hbar"><i class="okb" style="width:'+pct(r)+'%"></i></div><small>'+r.n+'か所中 '+r.ok+'か所 ぴったり（'+pct(r)+'%）'+(r.danger?' ／ <b class="warn">あぶない '+r.danger+'</b>':'')+(r.near?' ／ △近い '+r.near:'')+'</small></td>';
     h+='<td><div class="hbar"><i class="blb" style="width:'+Math.round(r.area/maxA*100)+'%"></i></div><small>'+r.blind+'枚（約'+Math.round(r.area)+'m²）</small></td></tr>';
   });
   h+='</table><div class="how"><h3>✨ おぼえておこう</h3><ul class="sum">'
@@ -610,24 +706,35 @@ function resultHTML(){
   var r=S.results[S.carKey];
   var h='<button class="rclose" data-act="hideResult">運転席を見る ▼</button>';
   h+='<p class="qtitle">'+CARS[S.carKey].emoji+' '+shortName(S.carKey)+'の けっか</p>';
-  h+='<p class="big">'+r.n+'枚中 <b>'+r.ok+'枚</b> 正解！'+(r.ok===r.n?' 🎉 かんぺき！':'')+'</p>';
-  if(r.danger) h+='<p class="rline danger"><span class="k kd">✕</span><span>見えないのに「見える」と えらんだ：<b>'+r.danger+'枚</b><br><small>そこに 人がいても、運転手からは 見えない！ いちばん あぶない まちがいだよ。</small></span></p>';
-  else h+='<p class="rline good"><span class="k ko">○</span><span>見えない所を「見える」と まちがえなかったね。すばらしい！</span></p>';
-  if(r.miss) h+='<p class="rline"><span class="k km">✕</span><span>見えるのに えらばなかった：<b>'+r.miss+'枚</b></span></p>';
-  h+='<p class="rline"><span class="k kb"></span><span>この車で 運転席から 見えない タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
+  h+='<p class="big">'+r.n+'か所中 <b>'+r.ok+'か所</b> ぴったり！'+(r.ok===r.n?' 🎉 かんぺき！':'')+'</p>';
+  if(r.danger) h+='<p class="rline danger"><span class="k kd">✕</span><span>見えないのに「見える」と 思った 所：<b>'+r.danger+'か所</b><br><small>いちばん あぶない まちがいだよ。</small></span></p>';
+  else h+='<p class="rline good"><span class="k ko">○</span><span>見えない所を「見える」と まちがえなかったね。</span></p>';
+  if(r.near) h+='<p class="rline"><span class="k kn">△</span><span>ちかい！（よく見える ⇔ 体の一部だけ）：<b>'+r.near+'か所</b></span></p>';
+  if(r.miss) h+='<p class="rline"><span class="k km">◯</span><span>見えていたのに「見えない」と えらんだ：<b>'+r.miss+'か所</b></span></p>';
+  h+='<p class="rline"><span class="k kb"></span><span>この車で 死角の タイル：<b>'+r.blind+'枚</b>（約'+Math.round(r.area)+'m²）</span></p>';
+  h+='<ul class="chklist">';
+  r.rows.forEach(function(row){
+    h+='<li class="'+row.grade+'"><b>'+gradeMark(row.grade)+'</b> '+row.label+' — あなた：'+tierLabel(row.user)+' ／ 正解：'+tierLabel(row.truth)+'</li>';
+  });
+  h+='</ul>';
   h+='<div class="legend"><span><i style="background:rgba(33,150,243,.75)"></i>フロントガラス</span><span><i style="background:rgba(76,175,80,.75)"></i>サイドミラー</span><span><i style="background:rgba(255,214,10,.85)"></i>ルームミラー</span><span><i style="background:rgba(244,67,54,.8)"></i>見えない（死角）</span></div>';
-  h+='<p class="hint">✕ の タイルに 人を 動かして、運転席から どう見えるか たしかめてみよう。</p>';
+  h+='<p class="hint">△や ✕ の 所に 人を 動かして、もう一度 運転席から たしかめてみよう。</p>';
   return h;
 }
 function barHTML(){
-  if(S.phase==='pick'){
-    return '<div class="msg">🧒 人を <b>ドラッグ</b>して、運転席から 見えるか たしかめよう。<b>見える</b>タイルを タップ！</div>'
-      +'<span class="cnt">えらんだ <b id="selN">'+selCount()+'</b>枚</span>'
-      +'<button data-act="toCar">🚗 車</button><button data-act="clear">ぜんぶ戻す</button><button class="go" data-act="answer">答え合わせ！</button>';
+  if(S.phase==='check'){
+    var ch=currentCheck(), n=S.checks.length, i=S.checkI+1;
+    var msg=ch?('<b>'+n+'か所中 '+i+'か所目</b>　'+ch.label+'<br>ここは 運転席から 見えるでしょうか？'):'';
+    return '<div class="msg">'+msg+'</div>'
+      +'<div class="choices">'
+      +'<button type="button" class="choice c-clear" data-tier="clear">よく見える</button>'
+      +'<button type="button" class="choice c-part" data-tier="partial">体の一部だけ見える</button>'
+      +'<button type="button" class="choice c-blind" data-tier="blind">見えない</button>'
+      +'</div><button data-act="toCar">🚗 車</button>';
   }
   if(S.phase==='reveal'){
     var r=S.results[S.carKey], last=!nextCar();
-    return '<div class="msg"><b>'+r.n+'枚中 '+r.ok+'枚 正解</b>'+(r.danger?'　<span class="warn">あぶない まちがい '+r.danger+'枚</span>':'')+'</div>'
+    return '<div class="msg"><b>'+r.n+'か所中 '+r.ok+'か所 ぴったり</b>'+(r.danger?'　<span class="warn">あぶない '+r.danger+'</span>':'')+'</div>'
       +(S.showResult?'':'<button data-act="showResult">📋 けっか</button>')
       +'<button data-act="retry">✏️ えらびなおす</button>'
       +'<button class="go" data-act="next">'+(last?'まとめを見る ▶':'つぎの車へ ▶')+'</button>';
@@ -636,13 +743,12 @@ function barHTML(){
 }
 var uiKey='';
 function renderUI(){
-  var key=S.phase+':'+S.carKey+':'+S.showResult+':'+JSON.stringify(S.results);
+  var key=S.phase+':'+S.carKey+':'+S.checkI+':'+S.showResult+':'+JSON.stringify(S.results)+':'+S.answers.join(',');
   if(key===uiKey) return; uiKey=key;
   bar.innerHTML=barHTML();
   sheet.innerHTML=S.phase==='car'?carSheet():S.phase==='summary'?summarySheet():'';
   resultBox.innerHTML=S.phase==='reveal'&&S.showResult?resultHTML():'';
 }
-function updateCount(){ var n=$('#selN'); if(n) n.textContent=selCount(); }
 function syncVisuals(){
   app.className='ph-'+S.phase+(S.phase==='reveal'&&S.showResult?' show-result':'');
   $$('#steps li').forEach(function(li){ li.classList.toggle('on',li.getAttribute('data-ph')===S.phase); });
@@ -653,54 +759,63 @@ function toast(msg){ var t=document.createElement('div'); t.className='toast'; t
 
 /* ---------- phases ---------- */
 function toCar(key){
-  S.phase='car';
+  S.phase='car'; S.checkI=0; S.answers=[];
   setCar(key||nextCar()||S.carKey);
   paintTiles(); S.dirty=true;
 }
-function startPick(keep){
-  if(!keep){ G.tiles.forEach(function(t){ t.sel=false; }); setProbeTile(startTile(),true); }
-  S.phase='pick'; paintTiles(); S.dirty=true;
-  if(!keep&&!S.hinted){ S.hinted=true; toast('オレンジの 子を ドラッグしてみよう！'); }
+function startChecks(){
+  S.checkI=0; S.answers=[]; S.phase='check';
+  buildChecks();
+  var ch=currentCheck();
+  if(ch&&ch.tile) setProbeTile(ch.tile,true);
+  paintTiles(); S.dirty=true;
+}
+function pickTier(tier){
+  if(S.phase!=='check'||!currentCheck()) return;
+  S.answers[S.checkI]=tier;
+  S.checkI++;
+  if(S.checkI>=S.checks.length) reveal();
+  else{
+    var ch=currentCheck();
+    if(ch&&ch.tile) setProbeTile(ch.tile,true);
+    paintTiles(); S.dirty=true;
+  }
 }
 function reveal(){
-  S.results[S.carKey]=scoreStage();
-  S.phase='reveal'; S.showResult=true; paintTiles(); S.dirty=true;
+  S.results[S.carKey]=scoreChecks();
+  S.phase='reveal'; S.showResult=true; computeMap(); paintTiles(); S.dirty=true;
 }
 function toSummary(){ S.phase='summary'; S.dirty=true; }
 
-/* ---------- input on the top-down pane: drag the child, tap/swipe tiles ---------- */
+/* ---------- input: drag child on top-down pane only ---------- */
 var gest=null;
 function panePoint(e){ var r=topPane.getBoundingClientRect(); return topToWorld(e.clientX-r.left,e.clientY-r.top); }
 function nearProbe(p){ return Math.hypot(p.x-probe.g.position.x,p.z-probe.g.position.z)<0.62; }
 topPane.addEventListener('pointerdown',function(e){
-  if(gest||(S.phase!=='pick'&&S.phase!=='reveal')) return;
+  if(gest||(S.phase!=='check'&&S.phase!=='reveal')) return;
   e.preventDefault(); try{topPane.setPointerCapture(e.pointerId);}catch(_){}
-  var p=panePoint(e);
-  if(nearProbe(p)){ gest={id:e.pointerId,mode:'drag'}; topPane.style.cursor='grabbing'; return; }
-  if(S.phase!=='pick') return;
-  var t=tileAt(p.x,p.z); if(!t||t.under) return;
-  gest={id:e.pointerId,mode:'paint',val:!t.sel};
-  setSel(t,gest.val); updateCount();
+  if(nearProbe(panePoint(e))){ gest={id:e.pointerId,mode:'drag'}; topPane.style.cursor='grabbing'; }
 });
 topPane.addEventListener('pointermove',function(e){
-  if(!gest){ if(S.phase==='pick'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':(S.phase==='pick'?'pointer':'default'); return; }
-  if(e.pointerId!==gest.id) return;
-  var p=panePoint(e);
-  if(gest.mode==='drag') setProbeTile(nearestTile(p.x,p.z));
-  else { var t=tileAt(p.x,p.z); if(t&&!t.under){ setSel(t,gest.val); updateCount(); } }
+  if(!gest){
+    if(S.phase==='check'||S.phase==='reveal') topPane.style.cursor=nearProbe(panePoint(e))?'grab':'default';
+    return;
+  }
+  if(e.pointerId!==gest.id||gest.mode!=='drag') return;
+  setProbeTile(nearestTile(panePoint(e).x,panePoint(e).z));
 });
 function endPtr(e){ if(gest&&e.pointerId===gest.id){ gest=null; topPane.style.cursor=''; } }
 topPane.addEventListener('pointerup',endPtr); topPane.addEventListener('pointercancel',endPtr);
 topPane.addEventListener('contextmenu',function(e){ e.preventDefault(); });
 
 document.addEventListener('click',function(e){
+  var tierB=e.target.closest('[data-tier]');
+  if(tierB){ pickTier(tierB.getAttribute('data-tier')); S.dirty=true; return; }
   var b=e.target.closest('[data-act]'); if(!b) return;
   var act=b.getAttribute('data-act');
   if(act==='car'){ setCar(b.getAttribute('data-k')); paintTiles(); }
-  else if(act==='start') startPick(false);
-  else if(act==='clear'){ G.tiles.forEach(function(t){ setSel(t,false); }); updateCount(); }
-  else if(act==='answer') reveal();
-  else if(act==='retry'){ startPick(true); }
+  else if(act==='start') startChecks();
+  else if(act==='retry'){ startChecks(); }
   else if(act==='hideResult') S.showResult=false;
   else if(act==='showResult') S.showResult=true;
   else if(act==='next'){ if(nextCar()) toCar(nextCar()); else toSummary(); }
@@ -760,8 +875,8 @@ function frame(now){
   renderer.setScissorTest(false); renderer.setViewport(0,0,W,H);
   topOnly.visible=true;
 }
-window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startPick:startPick,reveal:reveal,toSummary:toSummary,
-  setProbeTile:setProbeTile,tileAt:tileAt,setSel:setSel,scoreStage:scoreStage,topToWorld:topToWorld,topFit:function(){return topFit;}};
+window.__dbg={S:S,getG:function(){return G;},getCar:function(){return car;},probe:probe,setCar:setCar,toCar:toCar,startChecks:startChecks,reveal:reveal,toSummary:toSummary,
+  setProbeTile:setProbeTile,pickTier:pickTier,scoreChecks:scoreChecks,visibilityTier:visibilityTier,topToWorld:topToWorld,topFit:function(){return topFit;}};
 
 /* ---------- boot ---------- */
 setCar('kei');
@@ -769,5 +884,4 @@ resize();
 toCar('kei');
 requestAnimationFrame(frame);
 })();
-
 </script></body></html>
