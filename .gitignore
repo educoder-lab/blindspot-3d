@@ -1,0 +1,22 @@
+# 依存パッケージ（three.js は index.html に同梱。再ビルド時だけ入れる）
+node_modules/
+tools/node_modules/
+
+# 添付アーカイブと一時ファイル
+uploads/
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+
+# OS・エディタ・ログ
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+*.swp
+
+# 環境変数
+.env
+.env.*
